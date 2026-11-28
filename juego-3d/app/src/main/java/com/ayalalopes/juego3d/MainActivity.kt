@@ -57,7 +57,7 @@ class MainActivity : Activity() {
         glView = GLSurfaceView(this)
         glView.setEGLContextClientVersion(2)
         glView.setEGLConfigChooser(8, 8, 8, 0, 24, 0)
-        glView.setRenderer(Renderer(game))
+        glView.setRenderer(Renderer(game, assets))
         // arrastrar sobre la pantalla = mirar a todos lados (camara libre)
         var lx = 0f
         var ly = 0f

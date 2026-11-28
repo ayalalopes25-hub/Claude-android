@@ -23,7 +23,7 @@ import kotlin.math.sqrt
  * Dibujo 3D con OpenGL ES 2.0. Estilo: ciudad al atardecer (hora dorada) con cielo y sol,
  * ventanas encendidas, brillos en carrocerias, sombras, farolas, palmeras y neones.
  */
-class Renderer(private val game: Game) : GLSurfaceView.Renderer {
+class Renderer(private val game: Game, private val assets: android.content.res.AssetManager? = null) : GLSurfaceView.Renderer {
 
     // ---------------- shaders ----------------
     private val VERT = """
@@ -103,6 +103,68 @@ class Renderer(private val game: Game) : GLSurfaceView.Renderer {
             vec3 fogC = uFog + sunC * pow(max(dot(vd, L), 0.0001), 6.0) * 0.30;
             c = mix(c, fogC, fogAmt);
             gl_FragColor = vec4(c, uAlpha);
+        }
+    """.trimIndent()
+
+
+    private val CVERT = """
+        uniform mat4 uVP;
+        uniform mat4 uModel;
+        uniform float uSwing;
+        uniform float uHip;
+        attribute vec3 aPos;
+        attribute vec3 aNorm;
+        attribute vec2 aUv;
+        attribute float aW;
+        varying vec3 vN;
+        varying vec3 vWorld;
+        varying vec2 vUv;
+        varying float vDist;
+        void main() {
+            float ang = aW * uSwing;
+            float cs = cos(ang);
+            float sn = sin(ang);
+            float dy = aPos.y - uHip;
+            vec3 p = vec3(aPos.x * cs - dy * sn, uHip + aPos.x * sn + dy * cs, aPos.z);
+            vec3 nn = vec3(aNorm.x * cs - aNorm.y * sn, aNorm.x * sn + aNorm.y * cs, aNorm.z);
+            vec4 w = uModel * vec4(p, 1.0);
+            vec4 clip = uVP * w;
+            gl_Position = clip;
+            vWorld = w.xyz;
+            vN = (uModel * vec4(nn, 0.0)).xyz;
+            vUv = aUv;
+            vDist = clip.w;
+        }
+    """.trimIndent()
+
+    private val CFRAG = """
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+        precision highp float;
+        #else
+        precision mediump float;
+        #endif
+        uniform sampler2D uTex;
+        uniform vec3 uFog;
+        uniform vec3 uCam;
+        varying vec3 vN;
+        varying vec3 vWorld;
+        varying vec2 vUv;
+        varying float vDist;
+        void main() {
+            vec3 n = normalize(vN);
+            vec3 L = normalize(vec3(-0.45, 0.45, -0.77));
+            vec3 sunC = vec3(1.0, 0.78, 0.55);
+            vec3 amb = mix(vec3(0.38, 0.33, 0.31), vec3(0.50, 0.56, 0.74), n.y * 0.5 + 0.5);
+            float diff = max(dot(n, L), 0.0);
+            vec3 base = texture2D(uTex, vUv).rgb;
+            vec3 V = normalize(uCam - vWorld);
+            vec3 c = base * (amb + sunC * diff * 0.95);
+            c += base * vec3(0.9, 0.75, 0.65) * 0.14 * max(dot(n, V), 0.0);
+            vec3 H = normalize(L + V);
+            c += sunC * pow(max(dot(n, H), 0.0001), 18.0) * 0.07 * step(0.001, diff);
+            float fogAmt = clamp((vDist - 90.0) / 190.0, 0.0, 1.0);
+            c = mix(c, uFog, fogAmt);
+            gl_FragColor = vec4(c, 1.0);
         }
     """.trimIndent()
 
@@ -210,6 +272,21 @@ class Renderer(private val game: Game) : GLSurfaceView.Renderer {
 
     // ---------------- estado GL ----------------
     private var prog = 0
+    private var cProg = 0
+    private var cVP = 0
+    private var cModel = 0
+    private var cSwing = 0
+    private var cHip = 0
+    private var cTex = 0
+    private var cFog = 0
+    private var cCam = 0
+    private var cPos = 0
+    private var cNorm = 0
+    private var cUv = 0
+    private var cW = 0
+    private var texId = 0
+    private var meshMan: CharMesh? = null
+    private var meshLucia: CharMesh? = null
     private var skyProg = 0
     private var uVP = 0
     private var uModel = 0
@@ -286,6 +363,32 @@ class Renderer(private val game: Game) : GLSurfaceView.Renderer {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         prog = link(VERT, FRAG)
         skyProg = link(SKY_VERT, SKY_FRAG)
+        meshMan = null
+        meshLucia = null
+        try {
+            val am = assets
+            if (am != null) {
+                cProg = link(CVERT, CFRAG)
+                cVP = GLES20.glGetUniformLocation(cProg, "uVP")
+                cModel = GLES20.glGetUniformLocation(cProg, "uModel")
+                cSwing = GLES20.glGetUniformLocation(cProg, "uSwing")
+                cHip = GLES20.glGetUniformLocation(cProg, "uHip")
+                cTex = GLES20.glGetUniformLocation(cProg, "uTex")
+                cFog = GLES20.glGetUniformLocation(cProg, "uFog")
+                cCam = GLES20.glGetUniformLocation(cProg, "uCam")
+                cPos = GLES20.glGetAttribLocation(cProg, "aPos")
+                cNorm = GLES20.glGetAttribLocation(cProg, "aNorm")
+                cUv = GLES20.glGetAttribLocation(cProg, "aUv")
+                cW = GLES20.glGetAttribLocation(cProg, "aW")
+                texId = CharTex.load(am, "personajes.jpg")
+                meshMan = CharMesh(am, "man.bin", 0.834f)
+                meshLucia = CharMesh(am, "lucia.bin", 0.809f)
+            }
+        } catch (e: Throwable) {
+            Log.e("Juego3D", "Sin modelos 3D: " + e)
+            meshMan = null
+            meshLucia = null
+        }
         GLES20.glUseProgram(prog)
         uVP = GLES20.glGetUniformLocation(prog, "uVP")
         uModel = GLES20.glGetUniformLocation(prog, "uModel")
@@ -530,6 +633,75 @@ class Renderer(private val game: Game) : GLSurfaceView.Renderer {
             lb(x, z, a, off, 1.2f, 0.5f, len, 0.17f, 0.17f, GUN)
             if (flash) lb(x, z, a, off + len / 2f + 0.2f, 1.2f, 0.5f, 0.35f, 0.35f, 0.35f, FLASHCOL)
         }
+    }
+
+
+    /** Dibuja un personaje con malla texturizada. Devuelve false si no hay modelo (se usa el de cubos). */
+    private fun drawModel(m: CharMesh?, x: Float, z: Float, a: Float, swing: Float): Boolean {
+        if (m == null) return false
+        val ca = cos(a)
+        val sa = sin(a)
+        val mm = FloatArray(16)
+        mm[0] = ca; mm[2] = sa
+        mm[5] = 1f
+        mm[8] = -sa; mm[10] = ca
+        mm[12] = x; mm[13] = 0f; mm[14] = z; mm[15] = 1f
+        GLES20.glUseProgram(cProg)
+        GLES20.glUniformMatrix4fv(cVP, 1, false, vp, 0)
+        GLES20.glUniformMatrix4fv(cModel, 1, false, mm, 0)
+        GLES20.glUniform1f(cSwing, swing)
+        GLES20.glUniform1f(cHip, m.hip)
+        GLES20.glUniform3f(cFog, FOG[0], FOG[1], FOG[2])
+        GLES20.glUniform3f(cCam, eyeX, eyeY, eyeZ)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        GLES20.glUniform1i(cTex, 0)
+        m.verts.position(0)
+        GLES20.glVertexAttribPointer(cPos, 3, GLES20.GL_FLOAT, false, 36, m.verts)
+        GLES20.glEnableVertexAttribArray(cPos)
+        m.verts.position(3)
+        GLES20.glVertexAttribPointer(cNorm, 3, GLES20.GL_FLOAT, false, 36, m.verts)
+        GLES20.glEnableVertexAttribArray(cNorm)
+        m.verts.position(6)
+        GLES20.glVertexAttribPointer(cUv, 2, GLES20.GL_FLOAT, false, 36, m.verts)
+        GLES20.glEnableVertexAttribArray(cUv)
+        m.verts.position(8)
+        GLES20.glVertexAttribPointer(cW, 1, GLES20.GL_FLOAT, false, 36, m.verts)
+        GLES20.glEnableVertexAttribArray(cW)
+        m.idx.position(0)
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.nIdx, GLES20.GL_UNSIGNED_SHORT, m.idx)
+        GLES20.glDisableVertexAttribArray(cPos)
+        GLES20.glDisableVertexAttribArray(cNorm)
+        GLES20.glDisableVertexAttribArray(cUv)
+        GLES20.glDisableVertexAttribArray(cW)
+        // volver al programa principal
+        GLES20.glUseProgram(prog)
+        vbuf.position(0)
+        GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 24, vbuf)
+        vbuf.position(3)
+        GLES20.glVertexAttribPointer(aNorm, 3, GLES20.GL_FLOAT, false, 24, vbuf)
+        return true
+    }
+
+    private fun drawManModel(x: Float, z: Float, a: Float, ph: Float, spd: Float, wep: Int, flash: Boolean) {
+        val m = meshMan
+        val sw = sin(ph) * clampF(spd / 3f, 0f, 1f) * 0.55f
+        if (!drawModel(m, x, z, a, sw)) { drawMan(x, z, a, ph, spd, wep, flash); return }
+        if (wep >= 0) {
+            mat(0.12f, 12f, 0f)
+            val len = if (wep == 0) 0.6f else if (wep == 1) 0.95f else 1.25f
+            val off = 0.4f + len / 2f
+            lb(x, z, a, off, 1.2f, 0.3f, len, 0.17f, 0.17f, GUN)
+            if (flash) lb(x, z, a, off + len / 2f + 0.2f, 1.2f, 0.3f, 0.35f, 0.35f, 0.35f, FLASHCOL)
+        }
+    }
+
+    private fun drawLuciaModel(x: Float, z: Float, a: Float, ph: Float, moving: Boolean, t: Float) {
+        val sw = if (moving) sin(ph) * 0.5f else 0f
+        if (!drawModel(meshLucia, x, z, a, sw)) { drawLucia(x, z, a, ph, moving, t); return }
+        // corazon rosa flotando sobre ella
+        mat(0f, 1f, 0f)
+        box(x, 2.3f + 0.06f * sin(t * 3f), z, 0.3f, 0.3f, 0.3f, t * 90f, PINK, 1f)
     }
 
     /** Lucia: chaqueta de cuero, top oscuro, jeans ajustados, botines y pelo largo ondulado. */
@@ -865,11 +1037,11 @@ class Renderer(private val game: Game) : GLSurfaceView.Renderer {
             val c = g.pcar
             val bx = c?.x ?: p.x
             val bz = (c?.z ?: p.z) + 4.8f
-            drawMan(bx + 0.55f, bz, PIF / 2f, 0f, 0f, -1, false)
-            drawLucia(bx - 0.5f, bz, PIF / 2f, 0f, false, t)
+            drawManModel(bx + 0.55f, bz, PIF / 2f, 0f, 0f, -1, false)
+            drawLuciaModel(bx - 0.5f, bz, PIF / 2f, 0f, false, t)
         } else {
-            if (g.pcar == null && g.wastedT <= 0f) drawMan(p.x, p.z, p.a, g.pWalk, abs(p.speed), g.curW, g.flash > 0f)
-            if (!g.lucia.inCar && g.wastedT <= 0f) drawLucia(g.lucia.x, g.lucia.z, g.lucia.a, g.lucia.walkT, g.lucia.moving, t)
+            if (g.pcar == null && g.wastedT <= 0f) drawManModel(p.x, p.z, p.a, g.pWalk, abs(p.speed), g.curW, g.flash > 0f)
+            if (!g.lucia.inCar && g.wastedT <= 0f) drawLuciaModel(g.lucia.x, g.lucia.z, g.lucia.a, g.lucia.walkT, g.lucia.moving, t)
         }
         mat(0f, 1f, 0f)
         for (tr in g.tracers) {
