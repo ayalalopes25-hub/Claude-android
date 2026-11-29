@@ -351,9 +351,9 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
     init {
         for (i in 0 until NB) for (j in 0 until NB) {
             val k = i * NB + j
-            bh[k] = 14f + hash(j + 5, i + 9) * 56f
-            bw[k] = (CELL - ROAD) - 6f - hash(i + 2, j + 7) * 6f
-            bd[k] = (CELL - ROAD) - 6f - hash(j + 8, i + 1) * 6f
+            bh[k] = bldH(i, j)
+            bw[k] = (CELL - ROAD) - 1f - hash(i + 2, j + 7) * 2f
+            bd[k] = (CELL - ROAD) - 1f - hash(j + 8, i + 1) * 2f
             bc[k] = BUILD[(hash(i + 3, j + 11) * BUILD.size).toInt() % BUILD.size]
         }
     }
@@ -637,15 +637,14 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
 
 
     /** Dibuja un personaje con malla texturizada. Devuelve false si no hay modelo (se usa el de cubos). */
-    private fun drawModel(m: CharMesh?, x: Float, z: Float, a: Float, swing: Float): Boolean {
+    private fun drawModel(m: CharMesh?, x: Float, y: Float, z: Float, a: Float, swing: Float, lean: Float, roll: Float): Boolean {
         if (m == null) return false
-        val ca = cos(a)
-        val sa = sin(a)
         val mm = FloatArray(16)
-        mm[0] = ca; mm[2] = sa
-        mm[5] = 1f
-        mm[8] = -sa; mm[10] = ca
-        mm[12] = x; mm[13] = 0f; mm[14] = z; mm[15] = 1f
+        Matrix.setIdentityM(mm, 0)
+        Matrix.translateM(mm, 0, x, y, z)
+        Matrix.rotateM(mm, 0, -a * 57.29578f, 0f, 1f, 0f)
+        Matrix.rotateM(mm, 0, -lean * 57.29578f, 0f, 0f, 1f)
+        Matrix.rotateM(mm, 0, roll * 57.29578f, 1f, 0f, 0f)
         GLES20.glUseProgram(cProg)
         GLES20.glUniformMatrix4fv(cVP, 1, false, vp, 0)
         GLES20.glUniformMatrix4fv(cModel, 1, false, mm, 0)
@@ -683,22 +682,42 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
         return true
     }
 
-    private fun drawManModel(x: Float, z: Float, a: Float, ph: Float, spd: Float, wep: Int, flash: Boolean) {
+    /** Parametros de la marcha: balanceo de piernas, inclinacion, ladeo y rebote segun velocidad. */
+    private fun gait(ph: Float, spd: Float, y: Float, climbing: Boolean, out: FloatArray) {
+        val k = clampF(spd / 5.5f, 0f, 1.4f)
+        val run = clampF((spd - 5.5f) / 2.5f, 0f, 1f)
+        var swing = sin(ph) * (0.55f + 0.35f * run) * clampF(k, 0f, 1f)
+        var lean = (0.04f + 0.16f * run) * clampF(k, 0f, 1f)
+        var roll = sin(ph) * 0.05f * clampF(k, 0f, 1f)
+        var bob = abs(cos(ph)) * (0.04f + 0.05f * run) * clampF(k, 0f, 1f)
+        if (climbing) { swing = sin(y * 5f) * 0.8f; lean = -0.12f; roll = 0f; bob = 0f }
+        else if (y > 0.08f) { swing = 0.55f; lean = 0.08f; roll = 0f; bob = 0f }
+        out[0] = swing; out[1] = lean; out[2] = roll; out[3] = bob
+    }
+
+    private val gaitOut = FloatArray(4)
+
+    private fun drawManModel(x: Float, y: Float, z: Float, a: Float, ph: Float, spd: Float, wep: Int, flash: Boolean) {
         val m = meshMan
-        val sw = sin(ph) * clampF(spd / 3f, 0f, 1f) * 0.55f
-        if (!drawModel(m, x, z, a, sw)) { drawMan(x, z, a, ph, spd, wep, flash); return }
+        gait(ph, spd, y, game.climbing, gaitOut)
+        if (!drawModel(m, x, y + gaitOut[3], z, a, gaitOut[0], gaitOut[1], gaitOut[2])) { drawMan(x, z, a, ph, spd, wep, flash); return }
         if (wep >= 0) {
             mat(0.12f, 12f, 0f)
             val len = if (wep == 0) 0.6f else if (wep == 1) 0.95f else 1.25f
             val off = 0.4f + len / 2f
-            lb(x, z, a, off, 1.2f, 0.3f, len, 0.17f, 0.17f, GUN)
-            if (flash) lb(x, z, a, off + len / 2f + 0.2f, 1.2f, 0.3f, 0.35f, 0.35f, 0.35f, FLASHCOL)
+            val ca = cos(a)
+            val sa = sin(a)
+            box(x + ca * off - sa * 0.3f, y + 1.2f, z + sa * off + ca * 0.3f, len, 0.17f, 0.17f, -a * 57.29578f, GUN, 0f)
+            if (flash) {
+                val o2 = off + len / 2f + 0.2f
+                box(x + ca * o2 - sa * 0.3f, y + 1.2f, z + sa * o2 + ca * 0.3f, 0.35f, 0.35f, 0.35f, -a * 57.29578f, FLASHCOL, 0f)
+            }
         }
     }
 
     private fun drawLuciaModel(x: Float, z: Float, a: Float, ph: Float, moving: Boolean, t: Float) {
-        val sw = if (moving) sin(ph) * 0.5f else 0f
-        if (!drawModel(meshLucia, x, z, a, sw)) { drawLucia(x, z, a, ph, moving, t); return }
+        gait(ph, if (moving) 6f else 0f, 0f, false, gaitOut)
+        if (!drawModel(meshLucia, x, gaitOut[3], z, a, gaitOut[0], gaitOut[1], gaitOut[2])) { drawLucia(x, z, a, ph, moving, t); return }
         // corazon rosa flotando sobre ella
         mat(0f, 1f, 0f)
         box(x, 2.3f + 0.06f * sin(t * 3f), z, 0.3f, 0.3f, 0.3f, t * 90f, PINK, 1f)
@@ -933,18 +952,19 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
         val cdz = sin(yaw)
         val d = if (onFoot) 5.2f else 9f + abs(p.speed) * 0.12f
         val baseH = if (onFoot) 1.9f else 2.6f
+        val camPy = if (onFoot) g.py else 0f
         val horiz = d * cos(pitch)
         val vert = baseH + d * sin(pitch)
         var hd = horiz
         for (k in 0 until 6) {
-            if (solid(p.x - cdx * hd, p.z - cdz * hd)) hd *= 0.72f else break
+            if (heightAt(p.x - cdx * hd, p.z - cdz * hd) > camPy + 1.5f) hd *= 0.72f else break
         }
         eyeX = p.x - cdx * hd
         eyeZ = p.z - cdz * hd
-        eyeY = max(1.0f, vert * (0.5f + 0.5f * hd / max(0.01f, horiz)))
+        eyeY = max(1.0f, vert * (0.5f + 0.5f * hd / max(0.01f, horiz))) + camPy
         tgtX = p.x + cdx * 2f
         tgtZ = p.z + cdz * 2f
-        tgtY = if (onFoot) 1.5f else 1.2f
+        tgtY = (if (onFoot) 1.5f else 1.2f) + camPy
     }
 
     private fun drawSky() {
@@ -1037,10 +1057,10 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
             val c = g.pcar
             val bx = c?.x ?: p.x
             val bz = (c?.z ?: p.z) + 4.8f
-            drawManModel(bx + 0.55f, bz, PIF / 2f, 0f, 0f, -1, false)
+            drawManModel(bx + 0.55f, 0f, bz, PIF / 2f, 0f, 0f, -1, false)
             drawLuciaModel(bx - 0.5f, bz, PIF / 2f, 0f, false, t)
         } else {
-            if (g.pcar == null && g.wastedT <= 0f) drawManModel(p.x, p.z, p.a, g.pWalk, abs(p.speed), g.curW, g.flash > 0f)
+            if (g.pcar == null && g.wastedT <= 0f) drawManModel(p.x, g.py, p.z, p.a, g.pWalk, abs(p.speed), g.curW, g.flash > 0f)
             if (!g.lucia.inCar && g.wastedT <= 0f) drawLuciaModel(g.lucia.x, g.lucia.z, g.lucia.a, g.lucia.walkT, g.lucia.moving, t)
         }
         mat(0f, 1f, 0f)

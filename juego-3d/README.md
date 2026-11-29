@@ -12,6 +12,7 @@ Los protagonistas son la pareja: tú y **Lucía**. Al abrir el juego ves la pant
 | SUBIR / BAJAR | bajarte del coche, o subirte a uno cercano |
 | FUEGO | disparar (a pie) |
 | ARMA | cambiar de arma |
+| SALTAR | saltar; empujando la bolita contra un edificio lo escalas hasta el tejado |
 
 - **Coches:** sedán, deportivo (rápido) y camioneta (lenta). Puedes robar cualquier coche civil o aparcado.
 - **Armas:** pistola, metralleta y escopeta, con munición. Recoge **cajas de colores** por las calles (azul = pistola, naranja = metralleta, roja = escopeta); las patrullas destruidas también dejan una. Si hay una patrulla cerca, el disparo apunta solo hacia ella.

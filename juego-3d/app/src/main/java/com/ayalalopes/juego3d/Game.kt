@@ -91,6 +91,23 @@ fun solid(x: Float, z: Float): Boolean {
     return false
 }
 
+fun bldH(i: Int, j: Int): Float = 14f + hash(j + 5, i + 9) * 56f
+
+/** Altura del suelo/edificio en (x,z): 0 en la calle, la altura del edificio sobre un bloque, 9999 fuera del mundo. */
+fun heightAt(x: Float, z: Float): Float {
+    val lo = -ROAD / 2f
+    val hi = WORLD + ROAD / 2f
+    if (x < lo || z < lo || x > hi || z > hi) return 9999f
+    val i = floor(x / CELL).toInt()
+    val j = floor(z / CELL).toInt()
+    if (i < 0 || j < 0 || i >= NB || j >= NB) return 0f
+    val u = x - i * CELL
+    val v = z - j * CELL
+    val m = ROAD / 2f
+    if (u > m && u < CELL - m && v > m && v < CELL - m && !isPark(i, j)) return bldH(i, j)
+    return 0f
+}
+
 fun pickType(): Int {
     val r = Math.random()
     return if (r < 0.6) 0 else if (r < 0.8) 1 else 2
@@ -158,6 +175,10 @@ class Game {
     @Volatile var inFire = false
     @Volatile var actEnter = false
     @Volatile var actWeapon = false
+    @Volatile var actJump = false
+    var py = 0f
+    var pvy = 0f
+    var climbing = false
     /** Joystick (bolita): x derecha+, y adelante+, en -1..1. */
     @Volatile var joyX = 0f
     @Volatile var joyY = 0f
@@ -375,6 +396,11 @@ class Game {
         return solid(x + r, z) || solid(x - r, z) || solid(x, z + r) || solid(x, z - r)
     }
 
+    private fun blockedH(x: Float, z: Float): Float {
+        val r = 0.45f
+        return max(max(heightAt(x + r, z), heightAt(x - r, z)), max(heightAt(x, z + r), heightAt(x, z - r)))
+    }
+
     private fun walkPlayer(dt: Float) {
         val p = player
         val ix = jx()
@@ -397,9 +423,34 @@ class Game {
         p.a += clampF(angDiff(p.a, target), -12f * dt, 12f * dt)
         val nx = p.x + dx * v * dt
         val nz = p.z + dz * v * dt
-        if (!footBlocked(nx, nz)) { p.x = nx; p.z = nz }
-        else if (!footBlocked(nx, p.z)) p.x = nx
-        else if (!footBlocked(p.x, nz)) p.z = nz
+        val hit = blockedH(nx, nz)
+        if (m > 0.12f && hit > py + 0.5f && hit < 900f) {
+            // escalar: empujas contra el edificio y subes por la pared
+            climbing = true
+            pvy = 0f
+            py += 4.5f * dt
+            if (py >= hit) {
+                py = hit
+                climbing = false
+                p.x += dx * 1.2f
+                p.z += dz * 1.2f
+            }
+            v = 0f
+        } else {
+            climbing = false
+            if (blockedH(nx, nz) <= py + 0.5f) { p.x = nx; p.z = nz }
+            else if (blockedH(nx, p.z) <= py + 0.5f) p.x = nx
+            else if (blockedH(p.x, nz) <= py + 0.5f) p.z = nz
+        }
+        // salto y gravedad (tambien al caer desde un tejado)
+        if (!climbing) {
+            val g0 = heightAt(p.x, p.z)
+            if (actJump && py <= g0 + 0.05f) pvy = 7.5f
+            pvy -= 22f * dt
+            py += pvy * dt
+            if (py <= g0) { py = g0; pvy = 0f }
+        }
+        actJump = false
         p.speed = v
         pWalk += v * dt * 1.2f
     }
@@ -407,6 +458,7 @@ class Game {
     // ---------- subir / bajar de coches ----------
     private fun toggleVehicle() {
         if (wastedT > 0f) return
+        if (pcar == null && py > 0.6f) return
         val c = pcar
         if (c != null) {
             var placed = false
@@ -443,6 +495,7 @@ class Game {
             best.stun = 0f
             best.stuck = 0f
             pcar = best
+            py = 0f; pvy = 0f; climbing = false
             camA = camYaw
             lookOff = 0f
             player.x = best.x; player.z = best.z; player.a = best.a; player.speed = best.speed
@@ -881,6 +934,7 @@ class Game {
         nc.col = floatArrayOf(0.85f, 0.12f, 0.12f)
         cars.add(nc)
         pcar = nc
+        py = 0f; pvy = 0f; climbing = false
         player.x = nc.x; player.z = nc.z; player.a = 0f; player.speed = 0f
         hp = 100f
         heat = 0f

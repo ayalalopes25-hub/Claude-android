@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var enterBtn: TextView
     private lateinit var fireBtn: TextView
     private lateinit var weaponBtn: TextView
+    private lateinit var jumpBtn: TextView
     private lateinit var introView: FrameLayout
     private val handler = Handler(Looper.getMainLooper())
 
@@ -106,6 +107,8 @@ class MainActivity : Activity() {
         fireBtn = padButton("FUEGO", 15f) { game.inFire = it }
         enterBtn = padButton("SUBIR", 14f) { if (it) game.actEnter = true }
         weaponBtn = padButton("ARMA", 13f) { if (it) game.actWeapon = true }
+        jumpBtn = padButton("SALTAR", 12f) { if (it) game.actJump = true }
+        root.addView(jumpBtn, corner(Gravity.BOTTOM or Gravity.END, 0, 0, 128, 128, 72, 72))
         root.addView(fireBtn, corner(Gravity.BOTTOM or Gravity.END, 0, 0, 28, 28, 96, 96))
         root.addView(enterBtn, corner(Gravity.BOTTOM or Gravity.END, 0, 0, 140, 28, 80, 80))
         root.addView(weaponBtn, corner(Gravity.BOTTOM or Gravity.END, 0, 0, 36, 136, 66, 66))
@@ -131,7 +134,7 @@ class MainActivity : Activity() {
         sub.text = "Lucía y tú ♥"
         introView.addView(sub, corner(Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, 70, 0, 0))
         val hint = hudText(13f, Color.WHITE)
-        hint.text = "Bolita: caminar o conducir · Arrastra la pantalla: mirar a todos lados"
+        hint.text = "Bolita: caminar · Arrastra: mirar · SALTAR · empuja contra un edificio para escalar"
         introView.addView(hint, corner(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, 0, 0, 90))
         val play = TextView(this)
         play.text = "JUGAR"
@@ -154,7 +157,7 @@ class MainActivity : Activity() {
 
     private fun showControls(on: Boolean) {
         val vis = if (on) View.VISIBLE else View.INVISIBLE
-        val all = arrayOf<View>(minimap, joystick, moneyTv, starsTv, hpTv, weaponTv, luciaTv, missionTv, msgTv, enterBtn, fireBtn, weaponBtn)
+        val all = arrayOf<View>(minimap, joystick, moneyTv, starsTv, hpTv, weaponTv, luciaTv, missionTv, msgTv, enterBtn, fireBtn, weaponBtn, jumpBtn)
         for (v in all) v.visibility = vis
     }
 
@@ -241,6 +244,7 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_DPAD_RIGHT -> game.inRight = down
             KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_F -> game.inFire = down
             KeyEvent.KEYCODE_E -> { if (down) game.actEnter = true }
+            KeyEvent.KEYCODE_J -> { if (down) game.actJump = true }
             KeyEvent.KEYCODE_Q -> { if (down) game.actWeapon = true }
             else -> return false
         }
