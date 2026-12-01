@@ -31,5 +31,8 @@ Los protagonistas son la pareja: tú y **Lucía**. Al abrir el juego ves la pant
 
 Se compila con el workflow `Build Android apps` del repo (misma receta que las demás apps).
 
+## Armas 3D
+La pistola usa la malla real `pistola.bin` con su textura (`pistola.jpg`), sacada de un modelo .blend. Metralleta y escopeta siguen siendo de bloques.
+
 ## Personajes 3D
 Lucía y su compañero usan una malla 3D con textura real (`app/src/main/assets/man.bin`, `lucia.bin`, `personajes.jpg`), sacada de un GLB comprimido con meshopt. Al caminar se mueven las piernas; los brazos mantienen la pose del modelo. Si faltan los archivos, el juego vuelve a los personajes de cubos.

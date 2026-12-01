@@ -285,6 +285,8 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
     private var cUv = 0
     private var cW = 0
     private var texId = 0
+    private var texPistol = 0
+    private var meshPistol: CharMesh? = null
     private var meshMan: CharMesh? = null
     private var meshLucia: CharMesh? = null
     private var skyProg = 0
@@ -365,6 +367,7 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
         skyProg = link(SKY_VERT, SKY_FRAG)
         meshMan = null
         meshLucia = null
+        meshPistol = null
         try {
             val am = assets
             if (am != null) {
@@ -383,6 +386,12 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
                 texId = CharTex.load(am, "personajes.jpg")
                 meshMan = CharMesh(am, "man.bin", 0.834f)
                 meshLucia = CharMesh(am, "lucia.bin", 0.809f)
+                try {
+                    texPistol = CharTex.load(am, "pistola.jpg")
+                    meshPistol = CharMesh(am, "pistola.bin", 0f)
+                } catch (e: Throwable) {
+                    meshPistol = null
+                }
             }
         } catch (e: Throwable) {
             Log.e("Juego3D", "Sin modelos 3D: " + e)
@@ -637,7 +646,7 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
 
 
     /** Dibuja un personaje con malla texturizada. Devuelve false si no hay modelo (se usa el de cubos). */
-    private fun drawModel(m: CharMesh?, x: Float, y: Float, z: Float, a: Float, swing: Float, lean: Float, roll: Float): Boolean {
+    private fun drawModel(m: CharMesh?, x: Float, y: Float, z: Float, a: Float, swing: Float, lean: Float, roll: Float, tex: Int = texId, scale: Float = 1f): Boolean {
         if (m == null) return false
         val mm = FloatArray(16)
         Matrix.setIdentityM(mm, 0)
@@ -645,6 +654,7 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
         Matrix.rotateM(mm, 0, -a * 57.29578f, 0f, 1f, 0f)
         Matrix.rotateM(mm, 0, -lean * 57.29578f, 0f, 0f, 1f)
         Matrix.rotateM(mm, 0, roll * 57.29578f, 1f, 0f, 0f)
+        if (scale != 1f) Matrix.scaleM(mm, 0, scale, scale, scale)
         GLES20.glUseProgram(cProg)
         GLES20.glUniformMatrix4fv(cVP, 1, false, vp, 0)
         GLES20.glUniformMatrix4fv(cModel, 1, false, mm, 0)
@@ -653,7 +663,7 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
         GLES20.glUniform3f(cFog, FOG[0], FOG[1], FOG[2])
         GLES20.glUniform3f(cCam, eyeX, eyeY, eyeZ)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
         GLES20.glUniform1i(cTex, 0)
         m.verts.position(0)
         GLES20.glVertexAttribPointer(cPos, 3, GLES20.GL_FLOAT, false, 36, m.verts)
@@ -702,11 +712,23 @@ class Renderer(private val game: Game, private val assets: android.content.res.A
         gait(ph, spd, y, game.climbing, gaitOut)
         if (!drawModel(m, x, y + gaitOut[3], z, a, gaitOut[0], gaitOut[1], gaitOut[2])) { drawMan(x, z, a, ph, spd, wep, flash); return }
         if (wep >= 0) {
+            val ca = cos(a)
+            val sa = sin(a)
+            if (wep == 0 && meshPistol != null) {
+                // pistola 3D (la malla real) sujeta delante del pecho
+                val gx = x + ca * 0.5f - sa * 0.3f
+                val gz = z + sa * 0.5f + ca * 0.3f
+                drawModel(meshPistol, gx, y + 1.15f, gz, a, 0f, 0f, 0f, texPistol, 1.6f)
+                if (flash) {
+                    mat(0f, 1f, 0f)
+                    val o2 = 0.5f + 0.2f * 1.6f + 0.25f
+                    box(x + ca * o2 - sa * 0.3f, y + 1.17f, z + sa * o2 + ca * 0.3f, 0.35f, 0.35f, 0.35f, -a * 57.29578f, FLASHCOL, 0f)
+                }
+                return
+            }
             mat(0.12f, 12f, 0f)
             val len = if (wep == 0) 0.6f else if (wep == 1) 0.95f else 1.25f
             val off = 0.4f + len / 2f
-            val ca = cos(a)
-            val sa = sin(a)
             box(x + ca * off - sa * 0.3f, y + 1.2f, z + sa * off + ca * 0.3f, len, 0.17f, 0.17f, -a * 57.29578f, GUN, 0f)
             if (flash) {
                 val o2 = off + len / 2f + 0.2f
