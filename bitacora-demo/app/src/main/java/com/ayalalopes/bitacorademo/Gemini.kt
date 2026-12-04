@@ -9,14 +9,20 @@ import java.net.URL
 /** Llamada a la API de Gemini usada por el modo en vivo. */
 /** Opciones de tiempo de expiración de la operación (en segundos). */
 object Expiry {
-    val OPTIONS = listOf(5, 15, 60, 180)
+    val OPTIONS = listOf(5, 15, 60, 180, 3600, 14400)
     const val DEFAULT = 60
-    fun short(s: Int) = if (s < 60) "${s}s" else "${s / 60}m"
+    fun short(s: Int) = when {
+        s < 60 -> "${s}s"
+        s < 3600 -> "${s / 60}m"
+        else -> "${s / 3600}h"
+    }
     fun long(s: Int) = when (s) {
         5 -> "5 segundos"
         15 -> "15 segundos"
         60 -> "1 minuto"
         180 -> "3 minutos"
+        3600 -> "1 hora"
+        14400 -> "4 horas"
         else -> "$s segundos"
     }
 }
@@ -57,6 +63,36 @@ object Gemini {
             "Responde SOLO con JSON: {\"alcista\": entero 0-100, \"bajista\": entero 0-100 (deben sumar 100), " +
             "\"veredicto\": \"OPERAR\" o \"ESPERAR\" o \"EVITAR\", " +
             "\"diagnostico\": \"máximo 2 líneas sobre cuerpos, mechas de las últimas 3 velas y zona del precio\"}. " +
+            "Son estimaciones subjetivas: nunca pongas más de 70 en un lado. " +
+            "Si la imagen no es un gráfico de velas legible, responde {\"error\": \"motivo breve\"}."
+
+    const val MODE_TREND = "tendencia"
+
+    /**
+     * Modo Tendencia 1H: seguimiento de tendencia con entrada en retroceso, para gráficos de 1h/4h.
+     * Base: momentum de series de tiempo (las tendencias de horas a meses tienden a persistir).
+     */
+    const val PROMPT_TREND =
+        "Eres un analista de seguimiento de tendencia en temporalidades largas (gráficos de 1 hora o 4 horas), " +
+            "basado en el principio de momentum de series de tiempo: las tendencias tienden a persistir. " +
+            "Aplica estas reglas en orden sobre la captura. " +
+            "1) Temporalidad: si el gráfico visible es de menos de 1 hora, o la expiración indicada es menor a " +
+            "1 hora, responde ESPERAR e indica en el diagnóstico que debe usar un gráfico de 1h o 4h. " +
+            "2) Tendencia (filtro principal): precio por encima de la EMA 200 (o de la media más larga visible) " +
+            "con pendiente creciente = solo compras; por debajo con pendiente decreciente = solo ventas; " +
+            "precio cruzando la media o media plana = EVITAR. Si no hay medias visibles, juzga la tendencia " +
+            "por máximos y mínimos crecientes o decrecientes. " +
+            "3) Entrada por retroceso: la mejor entrada es cuando el precio retrocede hacia la EMA 20 o 50 " +
+            "(o hacia un soporte o resistencia previo) dentro de la tendencia, y el RSI de 14 vuelve de la " +
+            "zona 40-50 en tendencia alcista (50-60 en bajista) y gira a favor. No entres persiguiendo una " +
+            "vela ya extendida y lejos de las medias. " +
+            "4) Confirmación: la última vela cerrada debe tener cuerpo claro a favor de la tendencia y " +
+            "ninguna mecha larga de rechazo en contra. " +
+            "Responde OPERAR solo si se cumplen los cuatro puntos; si falta alguno, ESPERAR; si la tendencia " +
+            "es lateral o contradictoria, EVITAR. " +
+            "Responde SOLO con JSON: {\"alcista\": entero 0-100, \"bajista\": entero 0-100 (deben sumar 100), " +
+            "\"veredicto\": \"OPERAR\" o \"ESPERAR\" o \"EVITAR\", " +
+            "\"diagnostico\": \"máximo 2 líneas: tendencia, retroceso con RSI y confirmación\"}. " +
             "Son estimaciones subjetivas: nunca pongas más de 70 en un lado. " +
             "Si la imagen no es un gráfico de velas legible, responde {\"error\": \"motivo breve\"}."
 
@@ -103,7 +139,11 @@ object Gemini {
         val body = JSONObject()
             .put(
                 "systemInstruction",
-                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", if (mode == MODE_CLASSIC) PROMPT_CLASSIC else PROMPT_STRICT)))
+                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", when (mode) {
+                        MODE_CLASSIC -> PROMPT_CLASSIC
+                        MODE_TREND -> PROMPT_TREND
+                        else -> PROMPT_STRICT
+                    })))
             )
             .put(
                 "contents",

@@ -319,6 +319,9 @@ class MainActivity : Activity() {
                 prefs.edit().putInt("expiry", sec).apply()
                 updateExpiryButtons()
             }
+            b.minWidth = 0
+            b.minimumWidth = 0
+            b.textSize = 13f
             expiryBtns[sec] = b
             tfRow.addView(b, weighted())
         }
@@ -333,7 +336,8 @@ class MainActivity : Activity() {
             tv(
                 "Estricto: 3 filtros y filtro de paciencia, con veredicto OPERAR / ESPERAR / EVITAR " +
                     "(la mayoría saldrán en ESPERAR o EVITAR). Clásico: el análisis anterior, con BUY o SELL, " +
-                    "patrón y riesgo.",
+                    "patrón y riesgo. Tendencia 1H: sigue la tendencia en gráficos de 1 hora o 4 horas " +
+                    "(usa expiración de 1h o 4h).",
                 12f, MUTED
             ).apply { setPadding(0, dp(6), 0, 0) }
         )
@@ -341,11 +345,23 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) }
         }
-        listOf(Gemini.MODE_STRICT to "ESTRICTO", Gemini.MODE_CLASSIC to "CLÁSICO").forEach { (id, label) ->
+        listOf(
+            Gemini.MODE_STRICT to "ESTRICTO",
+            Gemini.MODE_CLASSIC to "CLÁSICO",
+            Gemini.MODE_TREND to "TENDENCIA 1H"
+        ).forEach { (id, label) ->
             val b = button(label, ACCENT, BG) {
                 prefs.edit().putString("mode", id).apply()
+                // La estrategia de tendencia necesita expiración de 1 hora o más
+                if (id == Gemini.MODE_TREND && prefs.getInt("expiry", Expiry.DEFAULT) < 3600) {
+                    prefs.edit().putInt("expiry", 3600).apply()
+                    updateExpiryButtons()
+                }
                 updateModeButtons()
             }
+            b.minWidth = 0
+            b.minimumWidth = 0
+            b.textSize = 11f
             modeBtns[id] = b
             mcRow.addView(b, weighted())
         }
