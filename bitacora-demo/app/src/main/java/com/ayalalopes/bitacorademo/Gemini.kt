@@ -71,6 +71,8 @@ object Gemini {
             "Si la imagen no es un gráfico de velas legible, responde {\"error\": \"motivo breve\"}."
 
     const val MODE_TREND = "tendencia"
+    const val MODE_STRAT = "estrategias"
+    const val DEFAULT_MODE = MODE_STRAT
 
     /**
      * Modo Tendencia 1H: seguimiento de tendencia con entrada en retroceso, para gráficos de 1h/4h.
@@ -108,7 +110,7 @@ object Gemini {
     data class Display(val big: String, val line2: String, val line2Color: Int, val detail: String, val sell: Boolean)
 
     /** Convierte la respuesta de cualquiera de los dos modos en algo mostrable. */
-    fun format(json: JSONObject): Display {
+    fun format(json: JSONObject, fallbackTfSec: Int = Expiry.DEFAULT_CHART): Display {
         val green = Color.parseColor("#2ECC71")
         val red = Color.parseColor("#E74C3C")
         val amber = Color.parseColor("#F5B041")
@@ -120,6 +122,18 @@ object Gemini {
                 "OPERAR" -> if (up >= down) green else red
                 "EVITAR" -> red
                 else -> amber
+            }
+            if (json.has("estrategia_id")) {
+                val dir = json.optString("direccion", "NINGUNA").uppercase()
+                val line2 = if (v == "OPERAR" && (dir == "BUY" || dir == "SELL"))
+                    "$dir · $up% alcista / $down% bajista" else "$up% alcista / $down% bajista"
+                val col = when (v) {
+                    "OPERAR" -> if (dir == "SELL") red else green
+                    "EVITAR" -> red
+                    else -> amber
+                }
+                val sellS = if (dir == "SELL") true else if (dir == "BUY") false else down > up
+                return Display(v, line2, col, Strategies.detail(json, fallbackTfSec), sellS)
             }
             return Display(
                 v, "$up% alcista / $down% bajista", color,
@@ -145,16 +159,17 @@ object Gemini {
             JSONObject().put("mime_type", "image/jpeg").put("data", imageB64)
         )
         val extra = if (mode == MODE_TREND) " Las velas del gráfico son de ${Expiry.long(chartTfSec)}." else ""
-        val text = JSONObject().put(
-            "text",
-            "Analiza esta captura. La operación expira en ${Expiry.long(expirySec)}.$extra"
-        )
+        val userText = if (mode == MODE_STRAT)
+            "Analiza esta captura. Si no se ve la temporalidad de las velas, asume velas de ${Expiry.long(chartTfSec)}."
+        else "Analiza esta captura. La operación expira en ${Expiry.long(expirySec)}.$extra"
+        val text = JSONObject().put("text", userText)
         val body = JSONObject()
             .put(
                 "systemInstruction",
                 JSONObject().put("parts", JSONArray().put(JSONObject().put("text", when (mode) {
                         MODE_CLASSIC -> PROMPT_CLASSIC
                         MODE_TREND -> PROMPT_TREND
+                        MODE_STRAT -> Strategies.prompt()
                         else -> PROMPT_STRICT
                     })))
             )

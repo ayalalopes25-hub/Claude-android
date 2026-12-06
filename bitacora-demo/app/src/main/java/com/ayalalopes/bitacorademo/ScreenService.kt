@@ -337,7 +337,7 @@ class ScreenService : Service() {
                     )
                     result = Gemini.analyze(
                         key, model, encode(bmp), currentExpiry(),
-                        prefs.getString("mode", Gemini.MODE_STRICT).orEmpty(),
+                        prefs.getString("mode", Gemini.DEFAULT_MODE).orEmpty(),
                         prefs.getInt("charttf", Expiry.DEFAULT_CHART)
                     )
                 } catch (e: Exception) {
@@ -356,7 +356,8 @@ class ScreenService : Service() {
     }
 
     private fun showResult(json: JSONObject) {
-        val d = Gemini.format(json)
+        val tf = getSharedPreferences("bitacora", MODE_PRIVATE).getInt("charttf", Expiry.DEFAULT_CHART)
+        val d = Gemini.format(json, tf)
         show(d.big, d.line2, d.detail, d.line2Color)
     }
 

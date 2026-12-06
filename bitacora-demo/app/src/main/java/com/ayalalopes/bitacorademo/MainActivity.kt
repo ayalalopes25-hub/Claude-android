@@ -168,7 +168,7 @@ class MainActivity : Activity() {
                     prefs.getString("model", DEFAULT_MODEL).orEmpty().ifEmpty { DEFAULT_MODEL },
                     encodeImage(uri),
                     prefs.getInt("expiry", Expiry.DEFAULT),
-                    prefs.getString("mode", Gemini.MODE_STRICT).orEmpty(),
+                    prefs.getString("mode", Gemini.DEFAULT_MODE).orEmpty(),
                     prefs.getInt("charttf", Expiry.DEFAULT_CHART)
                 )
             } catch (e: Exception) {
@@ -200,7 +200,7 @@ class MainActivity : Activity() {
     }
 
     private fun showResult(json: JSONObject) {
-        val d = Gemini.format(json)
+        val d = Gemini.format(json, prefs.getInt("charttf", Expiry.DEFAULT_CHART))
         aiProb.text = d.big
         aiAction.text = d.line2
         aiAction.setTextColor(d.line2Color)
@@ -336,10 +336,9 @@ class MainActivity : Activity() {
         mc.addView(tv("MODO DE ANÁLISIS", 11f, MUTED, true))
         mc.addView(
             tv(
-                "Estricto: 3 filtros y filtro de paciencia, con veredicto OPERAR / ESPERAR / EVITAR " +
-                    "(la mayoría saldrán en ESPERAR o EVITAR). Clásico: el análisis anterior, con BUY o SELL, " +
-                    "patrón y riesgo. Tendencia 1H: sigue la tendencia en gráficos de 1 hora o 4 horas " +
-                    "(usa expiración de 1h o 4h).",
+                "Estrategias (recomendado): compara el gráfico con 4 estrategias y te dice cuál se cumple, " +
+                    "la temporalidad, cuándo entrar y la expiración. Tendencia 1H: sigue la tendencia " +
+                    "con expiración de 1h o más. Estricto y Clásico: análisis general.",
                 12f, MUTED
             ).apply { setPadding(0, dp(6), 0, 0) }
         )
@@ -347,11 +346,18 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) }
         }
+        val mcRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) }
+        }
         listOf(
+            Gemini.MODE_STRAT to "ESTRATEGIAS",
+            Gemini.MODE_TREND to "TENDENCIA 1H",
             Gemini.MODE_STRICT to "ESTRICTO",
-            Gemini.MODE_CLASSIC to "CLÁSICO",
-            Gemini.MODE_TREND to "TENDENCIA 1H"
-        ).forEach { (id, label) ->
+            Gemini.MODE_CLASSIC to "CLÁSICO"
+        ).forEachIndexed { idx, pair ->
+            val id = pair.first
+            val label = pair.second
             val b = button(label, ACCENT, BG) {
                 prefs.edit().putString("mode", id).apply()
                 // La estrategia de tendencia necesita expiración de 1 hora o más
@@ -365,12 +371,13 @@ class MainActivity : Activity() {
             b.minimumWidth = 0
             b.textSize = 11f
             modeBtns[id] = b
-            mcRow.addView(b, weighted())
+            (if (idx < 2) mcRow else mcRow2).addView(b, weighted())
         }
         mc.addView(mcRow)
+        mc.addView(mcRow2)
 
         mc.addView(
-            tv("Velas que usas en el gráfico (Tendencia 1H)", 12f, MUTED).apply { setPadding(0, dp(12), 0, 0) }
+            tv("Velas que usas en el gráfico", 12f, MUTED).apply { setPadding(0, dp(12), 0, 0) }
         )
         val tfRow2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -390,14 +397,31 @@ class MainActivity : Activity() {
         mc.addView(tfRow2)
         mc.addView(
             tv(
-                "Elige las velas que estás usando. La estrategia necesita expiración de 1 hora o más. " +
-                    "Con velas pequeñas (1m) la señal es menos fiable que con velas de 1h o 4h.",
+                "Elige las velas que usas. En modo Estrategias la IA intenta leer la temporalidad del gráfico y " +
+                    "usa este ajuste solo si no se ve. En Tendencia 1H la expiración debe ser de 1 hora o más.",
                 11f, MUTED
             ).apply { setPadding(0, dp(6), 0, 0) }
         )
         root.addView(mc)
         updateModeButtons()
         updateChartTfButtons()
+
+        // Guía de estrategias
+        val gc = card()
+        gc.addView(tv("GUÍA DE ESTRATEGIAS", 11f, MUTED, true))
+        val guideText = tv(Strategies.guide(), 13f, TEXT).apply {
+            setPadding(0, dp(8), 0, 0)
+            visibility = android.view.View.GONE
+        }
+        gc.addView(button("VER / OCULTAR GUÍA", BG, ACCENT) {
+            guideText.visibility =
+                if (guideText.visibility == android.view.View.GONE) android.view.View.VISIBLE
+                else android.view.View.GONE
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(MATCH, dp(48)).apply { topMargin = dp(8) }
+        })
+        gc.addView(guideText)
+        root.addView(gc)
 
         // Panel de análisis con IA
         val ai = card()
@@ -616,7 +640,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateModeButtons() {
-        val current = prefs.getString("mode", Gemini.MODE_STRICT)
+        val current = prefs.getString("mode", Gemini.DEFAULT_MODE)
         modeBtns.forEach { (id, b) -> b.alpha = if (id == current) 1f else 0.35f }
     }
 
