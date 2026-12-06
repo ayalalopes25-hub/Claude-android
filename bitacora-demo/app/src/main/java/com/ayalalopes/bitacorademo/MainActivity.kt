@@ -169,7 +169,7 @@ class MainActivity : Activity() {
                     encodeImage(uri),
                     prefs.getInt("expiry", Expiry.DEFAULT),
                     prefs.getString("mode", Gemini.MODE_STRICT).orEmpty(),
-                    prefs.getInt("charttf", 3600)
+                    prefs.getInt("charttf", Expiry.DEFAULT_CHART)
                 )
             } catch (e: Exception) {
                 e
@@ -370,14 +370,14 @@ class MainActivity : Activity() {
         mc.addView(mcRow)
 
         mc.addView(
-            tv("Velas del gráfico (para Tendencia 1H)", 12f, MUTED).apply { setPadding(0, dp(12), 0, 0) }
+            tv("Velas que usas en el gráfico (Tendencia 1H)", 12f, MUTED).apply { setPadding(0, dp(12), 0, 0) }
         )
         val tfRow2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) }
         }
         Expiry.CHART_OPTIONS.forEach { sec ->
-            val b = button("Velas de " + Expiry.short(sec), ACCENT, BG) {
+            val b = button(Expiry.short(sec), ACCENT, BG) {
                 prefs.edit().putInt("charttf", sec).apply()
                 updateChartTfButtons()
             }
@@ -390,8 +390,8 @@ class MainActivity : Activity() {
         mc.addView(tfRow2)
         mc.addView(
             tv(
-                "Pon el gráfico de Pocket Option en esas velas. Si la captura muestra otra temporalidad, " +
-                    "o la expiración es menor que una vela, la IA responde ESPERAR.",
+                "Elige las velas que estás usando. La estrategia necesita expiración de 1 hora o más. " +
+                    "Con velas pequeñas (1m) la señal es menos fiable que con velas de 1h o 4h.",
                 11f, MUTED
             ).apply { setPadding(0, dp(6), 0, 0) }
         )
@@ -611,7 +611,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateChartTfButtons() {
-        val current = prefs.getInt("charttf", 3600)
+        val current = prefs.getInt("charttf", Expiry.DEFAULT_CHART)
         chartTfBtns.forEach { (sec, b) -> b.alpha = if (sec == current) 1f else 0.35f }
     }
 

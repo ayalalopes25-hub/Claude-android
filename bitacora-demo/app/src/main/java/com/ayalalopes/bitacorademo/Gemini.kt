@@ -10,7 +10,8 @@ import java.net.URL
 /** Opciones de tiempo de expiración de la operación (en segundos). */
 object Expiry {
     val OPTIONS = listOf(5, 15, 60, 180, 3600, 14400)
-    val CHART_OPTIONS = listOf(3600, 14400)
+    val CHART_OPTIONS = listOf(60, 300, 900, 3600, 14400)
+    const val DEFAULT_CHART = 60
     const val DEFAULT = 60
     fun short(s: Int) = when {
         s < 60 -> "${s}s"
@@ -22,6 +23,8 @@ object Expiry {
         15 -> "15 segundos"
         60 -> "1 minuto"
         180 -> "3 minutos"
+        300 -> "5 minutos"
+        900 -> "15 minutos"
         3600 -> "1 hora"
         14400 -> "4 horas"
         else -> "$s segundos"
@@ -77,10 +80,13 @@ object Gemini {
         "Eres un analista de seguimiento de tendencia en temporalidades largas (gráficos de 1 hora o 4 horas), " +
             "basado en el principio de momentum de series de tiempo: las tendencias tienden a persistir. " +
             "Aplica estas reglas en orden sobre la captura. " +
-            "1) Temporalidad: se te indica la duración de las velas del gráfico (1 hora o 4 horas) y la expiración. " +
-            "Si en la captura se ve una temporalidad de velas distinta a la indicada, si el gráfico no parece " +
-            "de velas de 1 hora o más, o si la expiración es menor que la duración de una vela, responde " +
-            "ESPERAR e indica en el diagnóstico qué debe corregir. " +
+            "1) Temporalidad: se te indica la duración de las velas del gráfico y la expiración. La expiración debe " +
+            "ser de 1 hora o más; si es menor, o es menor que la duración de una vela, responde ESPERAR. " +
+            "Las velas pueden ser de 1 minuto a 4 horas. Con velas pequeñas (1 a 15 minutos) juzga la " +
+            "tendencia por el conjunto de las últimas 1 a 3 horas visibles (una EMA 200 en velas de 1 minuto " +
+            "equivale a unas 3 horas), no por unas pocas velas sueltas, e ignora el ruido de las últimas " +
+            "velas: exige que la tendencia de la hora completa vaya a favor. Si en la captura se ve una " +
+            "temporalidad de velas distinta a la indicada, responde ESPERAR e indica qué debe corregir. " +
             "2) Tendencia (filtro principal): precio por encima de la EMA 200 (o de la media más larga visible) " +
             "con pendiente creciente = solo compras; por debajo con pendiente decreciente = solo ventas; " +
             "precio cruzando la media o media plana = EVITAR. Si no hay medias visibles, juzga la tendencia " +
@@ -132,7 +138,7 @@ object Gemini {
 
 
     fun analyze(
-        key: String, model: String, imageB64: String, expirySec: Int, mode: String, chartTfSec: Int = 3600
+        key: String, model: String, imageB64: String, expirySec: Int, mode: String, chartTfSec: Int = Expiry.DEFAULT_CHART
     ): JSONObject {
         val image = JSONObject().put(
             "inline_data",
