@@ -337,7 +337,8 @@ class ScreenService : Service() {
                     )
                     result = Gemini.analyze(
                         key, model, encode(bmp), currentExpiry(),
-                        prefs.getString("mode", Gemini.MODE_STRICT).orEmpty()
+                        prefs.getString("mode", Gemini.MODE_STRICT).orEmpty(),
+                        prefs.getInt("charttf", 3600)
                     )
                 } catch (e: Exception) {
                     result = e

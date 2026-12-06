@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private lateinit var liveStatus: TextView
     private val expiryBtns = mutableMapOf<Int, Button>()
     private val modeBtns = mutableMapOf<String, Button>()
+    private val chartTfBtns = mutableMapOf<Int, Button>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -167,7 +168,8 @@ class MainActivity : Activity() {
                     prefs.getString("model", DEFAULT_MODEL).orEmpty().ifEmpty { DEFAULT_MODEL },
                     encodeImage(uri),
                     prefs.getInt("expiry", Expiry.DEFAULT),
-                    prefs.getString("mode", Gemini.MODE_STRICT).orEmpty()
+                    prefs.getString("mode", Gemini.MODE_STRICT).orEmpty(),
+                    prefs.getInt("charttf", 3600)
                 )
             } catch (e: Exception) {
                 e
@@ -366,8 +368,36 @@ class MainActivity : Activity() {
             mcRow.addView(b, weighted())
         }
         mc.addView(mcRow)
+
+        mc.addView(
+            tv("Velas del gráfico (para Tendencia 1H)", 12f, MUTED).apply { setPadding(0, dp(12), 0, 0) }
+        )
+        val tfRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) }
+        }
+        Expiry.CHART_OPTIONS.forEach { sec ->
+            val b = button("Velas de " + Expiry.short(sec), ACCENT, BG) {
+                prefs.edit().putInt("charttf", sec).apply()
+                updateChartTfButtons()
+            }
+            b.minWidth = 0
+            b.minimumWidth = 0
+            b.textSize = 12f
+            chartTfBtns[sec] = b
+            tfRow2.addView(b, weighted())
+        }
+        mc.addView(tfRow2)
+        mc.addView(
+            tv(
+                "Pon el gráfico de Pocket Option en esas velas. Si la captura muestra otra temporalidad, " +
+                    "o la expiración es menor que una vela, la IA responde ESPERAR.",
+                11f, MUTED
+            ).apply { setPadding(0, dp(6), 0, 0) }
+        )
         root.addView(mc)
         updateModeButtons()
+        updateChartTfButtons()
 
         // Panel de análisis con IA
         val ai = card()
@@ -578,6 +608,11 @@ class MainActivity : Activity() {
             isFillViewport = true
             addView(root)
         })
+    }
+
+    private fun updateChartTfButtons() {
+        val current = prefs.getInt("charttf", 3600)
+        chartTfBtns.forEach { (sec, b) -> b.alpha = if (sec == current) 1f else 0.35f }
     }
 
     private fun updateModeButtons() {

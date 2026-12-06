@@ -10,6 +10,7 @@ import java.net.URL
 /** Opciones de tiempo de expiración de la operación (en segundos). */
 object Expiry {
     val OPTIONS = listOf(5, 15, 60, 180, 3600, 14400)
+    val CHART_OPTIONS = listOf(3600, 14400)
     const val DEFAULT = 60
     fun short(s: Int) = when {
         s < 60 -> "${s}s"
@@ -76,8 +77,10 @@ object Gemini {
         "Eres un analista de seguimiento de tendencia en temporalidades largas (gráficos de 1 hora o 4 horas), " +
             "basado en el principio de momentum de series de tiempo: las tendencias tienden a persistir. " +
             "Aplica estas reglas en orden sobre la captura. " +
-            "1) Temporalidad: si el gráfico visible es de menos de 1 hora, o la expiración indicada es menor a " +
-            "1 hora, responde ESPERAR e indica en el diagnóstico que debe usar un gráfico de 1h o 4h. " +
+            "1) Temporalidad: se te indica la duración de las velas del gráfico (1 hora o 4 horas) y la expiración. " +
+            "Si en la captura se ve una temporalidad de velas distinta a la indicada, si el gráfico no parece " +
+            "de velas de 1 hora o más, o si la expiración es menor que la duración de una vela, responde " +
+            "ESPERAR e indica en el diagnóstico qué debe corregir. " +
             "2) Tendencia (filtro principal): precio por encima de la EMA 200 (o de la media más larga visible) " +
             "con pendiente creciente = solo compras; por debajo con pendiente decreciente = solo ventas; " +
             "precio cruzando la media o media plana = EVITAR. Si no hay medias visibles, juzga la tendencia " +
@@ -129,13 +132,17 @@ object Gemini {
 
 
     fun analyze(
-        key: String, model: String, imageB64: String, expirySec: Int, mode: String
+        key: String, model: String, imageB64: String, expirySec: Int, mode: String, chartTfSec: Int = 3600
     ): JSONObject {
         val image = JSONObject().put(
             "inline_data",
             JSONObject().put("mime_type", "image/jpeg").put("data", imageB64)
         )
-        val text = JSONObject().put("text", "Analiza esta captura. La operación expira en ${Expiry.long(expirySec)}.")
+        val extra = if (mode == MODE_TREND) " Las velas del gráfico son de ${Expiry.long(chartTfSec)}." else ""
+        val text = JSONObject().put(
+            "text",
+            "Analiza esta captura. La operación expira en ${Expiry.long(expirySec)}.$extra"
+        )
         val body = JSONObject()
             .put(
                 "systemInstruction",
