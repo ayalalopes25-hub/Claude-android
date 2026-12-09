@@ -338,7 +338,7 @@ class MainActivity : Activity() {
         mc.addView(tv("MODO DE ANÁLISIS", 11f, MUTED, true))
         mc.addView(
             tv(
-                "Estrategias (recomendado): compara el gráfico con 5 estrategias y te dice cuál se cumple, " +
+                "Estrategias (recomendado): compara el gráfico con 6 estrategias y te dice cuál se cumple, " +
                     "la temporalidad, cuándo entrar y la expiración. Tendencia 1H: sigue la tendencia " +
                     "con expiración de 1h o más. Estricto y Clásico: análisis general.",
                 12f, MUTED

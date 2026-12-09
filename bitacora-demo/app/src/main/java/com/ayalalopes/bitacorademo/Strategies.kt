@@ -104,6 +104,27 @@ object Strategies {
                 "(marubozu entre 53% y 56%, martillo 60%, estrella fugaz 59%, doji cerca de 50%). Sin contexto " +
                 "de tendencia o nivel no tiene una ventaja clara: pruébala en la bitácora. Con velas de 1 minuto hay más ruido.",
             idealTf = "M1 o M5"
+        ),
+        Strategy(
+            id = "calidad",
+            name = "Calidad de vela: normal (operable) o con mecha (inoperable)",
+            summary = "Antes de entrar, revisa si la vela tiene decisión: cuerpo grande y mecha corta se puede " +
+                "operar; cuerpo chico y mecha gigante, no.",
+            rules = "Se mira SOLO la ultima vela cerrada y se decide si es operable. " +
+                "1) VELA NORMAL (operable): cuerpo grande (al menos 60% del rango total de la vela) y mechas " +
+                "cortas (cada mecha menor que la mitad del cuerpo); el cuerpo es la decision del mercado. " +
+                "Direccion segun el color: vela verde BUY, vela roja SELL. " +
+                "2) VELA CON MECHA (inoperable): cuerpo chiquito con mechas gigantes (rango total de al menos " +
+                "5 veces el cuerpo, normalmente a ambos lados): veredicto EVITAR, direccion NINGUNA, e indica en " +
+                "el diagnostico que esa vela no se opera y que conviene esperar velas normales o cambiar de par. " +
+                "Si la vela no es ni normal ni con mecha, estrategia_id es ninguna. " +
+                "En el campo vela escribe vela normal o vela con mecha.",
+            market = "Cualquier activo. Sirve sobre todo para descartar velas que no tienen decisión.",
+            expiryCandles = 2,
+            evidence = "Elegir velas con cuerpo grande y mecha corta es sentido común (muestran decisión), pero no " +
+                "encontré cifras sólidas: la vela normal se parece al marubozu, que ronda 53% a 56% en el estudio " +
+                "de Bulkowski. Sirve más para evitar entradas malas que para predecir. Con velas de 1 minuto hay más ruido.",
+            idealTf = "M1 o M5"
         )
     )
 
@@ -174,7 +195,8 @@ object Strategies {
 Eres un analista de acción del precio. Recibes la captura de un gráfico de velas de cualquier activo (divisas, cripto u otro). Lee TODO el gráfico visible: la temporalidad de las velas (etiqueta como M1, M5, M15, H1), la tendencia, los soportes y resistencias donde el precio ya rebotó, las medias, las Bandas de Bollinger y el RSI si se ven, y las últimas velas. $intro
 ${promptRules(list)}
 Una señal es válida solo si se cumplen TODAS las condiciones de la estrategia; no fuerces coincidencias. Si hay una señal completa, el veredicto es OPERAR (salvo las excepciones que indique la propia estrategia). Si una estrategia está cerca pero falta una condición, el veredicto es ESPERAR y debes decir cuál estrategia y qué falta. Si el gráfico está lateral sin niveles, es errático, o no hay nada cercano, el veredicto es EVITAR.
-Responde SOLO con JSON: {"estrategia_id": ${idChoices()}, "veredicto": "OPERAR" o "ESPERAR" o "EVITAR", "direccion": "BUY" o "SELL" o "NINGUNA", "alcista": entero 0-100, "bajista": entero 0-100 (deben sumar 100), "temporalidad": "la que ves en el gráfico, por ejemplo M5, o no visible", "vela": "solo para la estrategia velaunica: el tipo de vela detectado (marubozu verde, marubozu rojo, doji, martillo, estrella fugaz o mecha gigante); en otro caso, texto vacío", "diagnostico": "máximo 2 líneas: qué condiciones se cumplen y cuáles faltan"}.
+Filtro general: si la última vela tiene el cuerpo diminuto y mechas gigantes a ambos lados (rango total de al menos 5 veces el cuerpo), es inoperable y el veredicto no puede ser OPERAR con ninguna estrategia.
+Responde SOLO con JSON: {"estrategia_id": ${idChoices()}, "veredicto": "OPERAR" o "ESPERAR" o "EVITAR", "direccion": "BUY" o "SELL" o "NINGUNA", "alcista": entero 0-100, "bajista": entero 0-100 (deben sumar 100), "temporalidad": "la que ves en el gráfico, por ejemplo M5, o no visible", "vela": "solo para las estrategias velaunica y calidad: el tipo de vela detectado (marubozu verde, marubozu rojo, doji, martillo, estrella fugaz, mecha gigante, vela normal o vela con mecha); en otro caso, texto vacío", "diagnostico": "máximo 2 líneas: qué condiciones se cumplen y cuáles faltan"}.
 Son estimaciones subjetivas: nunca pongas más de 70 en un lado. Si la imagen no es un gráfico de velas legible, responde {"error": "motivo breve"}.
 """.trim()
     }
