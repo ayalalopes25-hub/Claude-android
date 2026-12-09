@@ -81,6 +81,7 @@ class MainActivity : Activity() {
     private val expiryBtns = mutableMapOf<Int, Button>()
     private val modeBtns = mutableMapOf<String, Button>()
     private val chartTfBtns = mutableMapOf<Int, Button>()
+    private lateinit var stratBtn: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -169,7 +170,8 @@ class MainActivity : Activity() {
                     encodeImage(uri),
                     prefs.getInt("expiry", Expiry.DEFAULT),
                     prefs.getString("mode", Gemini.DEFAULT_MODE).orEmpty(),
-                    prefs.getInt("charttf", Expiry.DEFAULT_CHART)
+                    prefs.getInt("charttf", Expiry.DEFAULT_CHART),
+                    prefs.getString("stratsel", "todas").orEmpty()
                 )
             } catch (e: Exception) {
                 e
@@ -336,7 +338,7 @@ class MainActivity : Activity() {
         mc.addView(tv("MODO DE ANÁLISIS", 11f, MUTED, true))
         mc.addView(
             tv(
-                "Estrategias (recomendado): compara el gráfico con 4 estrategias y te dice cuál se cumple, " +
+                "Estrategias (recomendado): compara el gráfico con 5 estrategias y te dice cuál se cumple, " +
                     "la temporalidad, cuándo entrar y la expiración. Tendencia 1H: sigue la tendencia " +
                     "con expiración de 1h o más. Estricto y Clásico: análisis general.",
                 12f, MUTED
@@ -405,6 +407,29 @@ class MainActivity : Activity() {
         root.addView(mc)
         updateModeButtons()
         updateChartTfButtons()
+
+        // Estrategia a evaluar
+        val sc = card()
+        sc.addView(tv("ESTRATEGIA A EVALUAR (modo Estrategias)", 11f, MUTED, true))
+        sc.addView(
+            tv(
+                "Prueba una a la vez para saber cuál funciona de verdad. Con Todas, la IA busca cualquiera.",
+                12f, MUTED
+            ).apply { setPadding(0, dp(6), 0, 0) }
+        )
+        stratBtn = button("", ACCENT, BG) {
+            val opts = Strategies.options()
+            val cur = prefs.getString("stratsel", "todas") ?: "todas"
+            val next = opts[(opts.indexOf(cur) + 1) % opts.size]
+            prefs.edit().putString("stratsel", next).apply()
+            updateStratButton()
+        }.apply {
+            textSize = 13f
+            layoutParams = LinearLayout.LayoutParams(MATCH, dp(56)).apply { topMargin = dp(8) }
+        }
+        sc.addView(stratBtn)
+        root.addView(sc)
+        updateStratButton()
 
         // Guía de estrategias
         val gc = card()
@@ -632,6 +657,11 @@ class MainActivity : Activity() {
             isFillViewport = true
             addView(root)
         })
+    }
+
+    private fun updateStratButton() {
+        val cur = prefs.getString("stratsel", "todas") ?: "todas"
+        stratBtn.text = "Evaluar: " + Strategies.optionLabel(cur) + "  (toca para cambiar)"
     }
 
     private fun updateChartTfButtons() {

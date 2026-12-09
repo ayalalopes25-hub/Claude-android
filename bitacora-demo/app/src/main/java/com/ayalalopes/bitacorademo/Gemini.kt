@@ -152,7 +152,8 @@ object Gemini {
 
 
     fun analyze(
-        key: String, model: String, imageB64: String, expirySec: Int, mode: String, chartTfSec: Int = Expiry.DEFAULT_CHART
+        key: String, model: String, imageB64: String, expirySec: Int, mode: String, chartTfSec: Int = Expiry.DEFAULT_CHART,
+        stratId: String = "todas"
     ): JSONObject {
         val image = JSONObject().put(
             "inline_data",
@@ -169,7 +170,7 @@ object Gemini {
                 JSONObject().put("parts", JSONArray().put(JSONObject().put("text", when (mode) {
                         MODE_CLASSIC -> PROMPT_CLASSIC
                         MODE_TREND -> PROMPT_TREND
-                        MODE_STRAT -> Strategies.prompt()
+                        MODE_STRAT -> Strategies.prompt(stratId)
                         else -> PROMPT_STRICT
                     })))
             )
