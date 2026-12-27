@@ -72,6 +72,7 @@ object Gemini {
 
     const val MODE_TREND = "tendencia"
     const val MODE_STRAT = "estrategias"
+    const val MODE_LOCAL = "local"
     const val DEFAULT_MODE = MODE_STRAT
 
     /**

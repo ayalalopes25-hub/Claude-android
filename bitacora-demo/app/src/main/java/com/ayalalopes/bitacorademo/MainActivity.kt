@@ -111,7 +111,9 @@ class MainActivity : Activity() {
     }
 
     private fun startLive() {
-        if (prefs.getString("geminikey", "").isNullOrEmpty()) {
+        if (prefs.getString("mode", Gemini.DEFAULT_MODE) != Gemini.MODE_LOCAL &&
+            prefs.getString("geminikey", "").isNullOrEmpty()
+        ) {
             liveStatus.text = "Primero guarda tu clave de Gemini (sección de abajo)."
             return
         }
@@ -153,6 +155,10 @@ class MainActivity : Activity() {
     }
 
     private fun analyze(uri: Uri) {
+        if (prefs.getString("mode", Gemini.DEFAULT_MODE) == Gemini.MODE_LOCAL) {
+            aiStatus.text = "El modo LOCAL funciona con el panel en vivo, no con capturas guardadas."
+            return
+        }
         val key = prefs.getString("geminikey", "").orEmpty()
         if (key.isEmpty()) {
             aiStatus.text = "Primero guarda tu clave API en la sección de abajo."
@@ -340,7 +346,7 @@ class MainActivity : Activity() {
             tv(
                 "Estrategias (recomendado): compara el gráfico con 6 estrategias y te dice cuál se cumple, " +
                     "la temporalidad, cuándo entrar y la expiración. Tendencia 1H: sigue la tendencia " +
-                    "con expiración de 1h o más. Estricto y Clásico: análisis general.",
+                    "con expiración de 1h o más. Estricto y Clásico: análisis general. LOCAL: reglas de velas en tu teléfono, sin clave ni límite (solo en el panel en vivo).",
                 12f, MUTED
             ).apply { setPadding(0, dp(6), 0, 0) }
         )
@@ -356,7 +362,8 @@ class MainActivity : Activity() {
             Gemini.MODE_STRAT to "ESTRATEGIAS",
             Gemini.MODE_TREND to "TENDENCIA 1H",
             Gemini.MODE_STRICT to "ESTRICTO",
-            Gemini.MODE_CLASSIC to "CLÁSICO"
+            Gemini.MODE_CLASSIC to "CLÁSICO",
+            Gemini.MODE_LOCAL to "LOCAL (sin API)"
         ).forEachIndexed { idx, pair ->
             val id = pair.first
             val label = pair.second

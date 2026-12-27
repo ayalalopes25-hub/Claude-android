@@ -33,6 +33,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.util.Calendar
+import java.util.TimeZone
 
 /**
  * Modo en vivo: captura la pantalla con MediaProjection y muestra un panel flotante
@@ -311,7 +313,8 @@ class ScreenService : Service() {
         if (busy || stopped) return
         val prefs = getSharedPreferences("bitacora", MODE_PRIVATE)
         val key = prefs.getString("geminikey", "").orEmpty()
-        if (key.isEmpty()) {
+        val local = prefs.getString("mode", Gemini.DEFAULT_MODE) == Gemini.MODE_LOCAL
+        if (!local && key.isEmpty()) {
             show("—", "", "Guarda tu clave de Gemini en la app")
             return
         }
@@ -335,7 +338,7 @@ class ScreenService : Service() {
                     if (isBlack(bmp)) throw RuntimeException(
                         "Pantalla negra: la app bloquea la captura. Usa Pocket Option desde el navegador."
                     )
-                    result = Gemini.analyze(
+                    result = if (local) analyzeLocal(bmp) else Gemini.analyze(
                         key, model, encode(bmp), currentExpiry(),
                         prefs.getString("mode", Gemini.DEFAULT_MODE).orEmpty(),
                         prefs.getInt("charttf", Expiry.DEFAULT_CHART),
@@ -349,11 +352,30 @@ class ScreenService : Service() {
                     busy = false
                     when (result) {
                         is JSONObject -> showResult(result as JSONObject)
+                        is Local.Result -> showLocal(result as Local.Result)
                         is Exception -> show("—", "", (result as Exception).message ?: "Error")
                     }
                 }
             }.start()
         }, 250)
+    }
+
+    private fun analyzeLocal(bmp: Bitmap): Local.Result {
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        val hour = Calendar.getInstance(TimeZone.getTimeZone("America/Bogota")).get(Calendar.HOUR_OF_DAY)
+        return Local.decide(Local.findCandles(px, bmp.width, bmp.height), hour)
+    }
+
+    private fun showLocal(r: Local.Result) {
+        val color = when {
+            r.dir == "BUY" -> GREEN
+            r.dir == "SELL" -> RED
+            r.verdict == "EVITAR" -> RED
+            else -> TEXT
+        }
+        val action = when (r.dir) { "BUY" -> "CALL (compra)"; "SELL" -> "PUT (venta)"; else -> "" }
+        show(r.verdict, action, "${r.pattern}\n${r.detail}", color)
     }
 
     private fun showResult(json: JSONObject) {
