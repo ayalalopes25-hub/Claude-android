@@ -17,7 +17,7 @@ object Local {
         val mid get() = -(bodyTop + bodyBottom) / 2.0
     }
 
-    data class Result(val verdict: String, val dir: String, val pattern: String, val detail: String)
+    data class Result(val verdict: String, val dir: String, val pattern: String, val detail: String, val up: Int = 50)
 
     private fun colorOf(p: Int): Int {
         val r = (p shr 16) and 255
@@ -99,7 +99,28 @@ object Local {
      * [all] incluye la vela en formación (la última), que no se evalúa.
      * [hourColombia] es la hora en Colombia (0-23).
      */
-    fun decide(all: List<Candle>, hourColombia: Int): Result {
+    fun decide(all: List<Candle>, hourColombia: Int): Result =
+        rules(all, hourColombia).copy(up = upScore(all))
+
+    /**
+     * Puntaje de compra de 30 a 70 (venta = 100 - compra), siempre disponible.
+     * Resume hacia dónde apuntan las velas; no es la probabilidad de ganar.
+     */
+    private fun upScore(all: List<Candle>): Int {
+        if (all.size < 9) return 50
+        val closed = all.dropLast(1)
+        val c = closed.last()
+        val recent = closed.takeLast(10)
+        val net = recent.last().mid - recent.first().mid
+        val path = recent.zipWithNext { a, b -> Math.abs(b.mid - a.mid) }.sum()
+        val trend = if (path > 0) net / path else 0.0 // -1 a 1
+        val last3 = closed.takeLast(3)
+        val push = last3.sumOf { if (it.green) it.body else -it.body }.toDouble() / last3.sumOf { it.range }
+        val wick = (c.lower - c.upper).toDouble() / c.range // rechazo abajo favorece compra
+        return Math.round(50 + trend * 10 + push * 6 + wick * 4).toInt().coerceIn(30, 70)
+    }
+
+    private fun rules(all: List<Candle>, hourColombia: Int): Result {
         if (all.size < 9) return Result("ESPERAR", "", "Pocas velas", "Deja al menos 10 velas visibles.")
         val closed = all.dropLast(1)
         val c = closed.last()

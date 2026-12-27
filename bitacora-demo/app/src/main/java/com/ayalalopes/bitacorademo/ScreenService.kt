@@ -375,7 +375,10 @@ class ScreenService : Service() {
             else -> TEXT
         }
         val action = when (r.dir) { "BUY" -> "CALL (compra)"; "SELL" -> "PUT (venta)"; else -> "" }
-        show(r.verdict, action, "${r.pattern}\n${r.detail}", color)
+        show(
+            r.verdict, action,
+            "Compra ${r.up}% · Venta ${100 - r.up}%\n(puntaje de las velas, no de ganar)\n${r.pattern}\n${r.detail}", color
+        )
     }
 
     private fun showResult(json: JSONObject) {
