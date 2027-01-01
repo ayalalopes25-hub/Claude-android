@@ -29,7 +29,11 @@
 <main id="tienda" class="mx-auto max-w-md px-4 pt-8 pb-32"></main>
 
 <button id="btnBolsa" style="position:fixed;bottom:1rem;left:1rem;right:1rem;max-width:26rem;margin:auto;z-index:20;padding:1rem;border:0;border-radius:999px;font-weight:700;cursor:pointer;color:#1a1305;background:linear-gradient(135deg,#f7e08a,#d4a937 55%,#b8860b);box-shadow:0 8px 24px #0009"></button>
-<button id="btnEditor" class="chip panel" style="position:fixed;top:.75rem;right:.75rem;z-index:20" hidden>✎ Modo Editor</button>
+<nav id="barra" style="position:fixed;top:0;left:0;right:0;z-index:20;display:flex;gap:.5rem;justify-content:center;padding:.6rem;background:var(--bg)" hidden>
+  <button id="btnPerfil" class="chip panel">👤 Editar perfil</button>
+  <button id="btnNuevo" class="chip panel">＋ Producto</button>
+  <button id="btnPublicar" class="chip panel">🔗 Publicar</button>
+</nav>
 
 <div id="velo" class="velo" hidden></div>
 <section id="hoja" class="hoja tarjeta" role="dialog" aria-modal="true" hidden></section>
@@ -108,7 +112,7 @@ async function decodificar(t){
   return JSON.parse(new TextDecoder().decode(b));
 }
 
-let cfg, esDueno = false, filtro = "Todo", bolsa = [], abierto = null;
+let cfg, esDueno = false, filtro = "Todo", bolsa = [], redibujar = () => {};
 const precio = n => `${cfg.moneda} ${n.toLocaleString("es-HN")}`;
 const guardar = () => {
   if (esDueno) try { localStorage.setItem("linkTienda", JSON.stringify(cfg)); }
@@ -140,12 +144,14 @@ function pintar(){
       el("a", {class:"chip", href:base+encodeURIComponent(u.replace(/^@/,"")), target:"_blank", rel:"noopener"}, n));
   if (cfg.telefono) redes.push(el("a", {class:"chip", href:"https://wa.me/"+cfg.telefono, target:"_blank", rel:"noopener"}, "WhatsApp"));
   const lista = cfg.forma === "lista";
-  const tarjetas = cfg.productos.filter(p => filtro === "Todo" || p.cat === filtro).map(p =>
-    el("button", {class:"tarjeta overflow-hidden text-left "+(lista ? "flex items-center" : "block"), onclick:() => verProducto(p)},
+  const envolver = (i, tarjeta) => esDueno ? el("div", {}, tarjeta,
+    el("button", {class:"chip w-full mt-1", onclick:() => ventanaProducto(original.productos[i])}, "✎ Editar")) : tarjeta;
+  const tarjetas = cfg.productos.map((p,i) => ({...p, i})).filter(p => filtro === "Todo" || p.cat === filtro).map(p =>
+    envolver(p.i, el("button", {class:"tarjeta overflow-hidden text-left w-full "+(lista ? "flex items-center" : "block"), onclick:() => verProducto(p)},
       el("div", {class: lista ? "w-28 shrink-0" : ""}, imagen(p.foto, p.nombre, "foto")),
       el("div", {class:"p-3"},
         el("p", {class:"text-sm font-medium"}, p.nombre),
-        el("p", {class:"text-sm mt-1", style:"color:var(--accent)"}, p.agotado ? "Agotado" : precio(p.precio)))));
+        el("p", {class:"text-sm mt-1", style:"color:var(--accent)"}, p.agotado ? "Agotado" : precio(p.precio))))));
   $("tienda").replaceChildren(
     el("header", {class:"text-center"},
       cfg.logo ? el("img", {src:cfg.logo, alt:"", class:"mx-auto mb-4 h-24 w-24 rounded-full object-cover", style:"border:1px solid var(--accent)", referrerpolicy:"no-referrer"}) : null,
@@ -153,13 +159,14 @@ function pintar(){
       el("p", {class:"mt-2 text-sm opacity-70"}, cfg.bio),
       el("div", {class:"mt-4 flex justify-center gap-2 flex-wrap"}, ...redes)),
     el("nav", {class:"mt-7 flex gap-2 overflow-x-auto pb-1"}, ...(cats.length > 1 ? cats : []).map(c =>
-      el("button", {class:"chip"+(c === filtro ? " activo" : ""), onclick:() => { filtro = c; pintar(); }}, c))),
-    el("div", {class:"mt-4 grid gap-3 "+(lista ? "grid-cols-1" : "grid-cols-2")}, ...tarjetas));
+      el("button", {class:"chip"+(c === filtro ? " activo" : ""), onclick:() => { filtro = c; mostrar(); }}, c))),
+    el("div", {class:"mt-4 grid gap-3 "+(lista ? "grid-cols-1" : "grid-cols-2")}, ...tarjetas,
+      esDueno ? el("button", {class:"tarjeta p-6 text-center w-full", onclick:nuevoProducto}, "＋ Añadir producto") : null));
   pintarBotonBolsa();
 }
 
 function abrir(id){ $("velo").hidden = false; $(id).hidden = false; }
-function cerrar(){ $("velo").hidden = $("hoja").hidden = $("editor").hidden = true; }
+function cerrar(){ $("velo").hidden = $("hoja").hidden = $("editor").hidden = true; quitarVacios(); }
 $("velo").onclick = cerrar;
 addEventListener("keydown", e => { if (e.key === "Escape") cerrar(); });
 
@@ -243,23 +250,87 @@ function subirFoto(etiqueta, obj, clave){
       const k = Math.min(1, 720 / Math.max(img.width, img.height));
       const c = el("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
       const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(img,0,0,c.width,c.height);
-      obj[clave] = c.toDataURL("image/jpeg", .72); if (clave === "foto") abierto = obj; cambio(); editar(clave === "foto");
+      obj[clave] = c.toDataURL("image/jpeg", .72); cambio(); redibujar();
     } catch { alert("No se pudo leer esa imagen. Prueba con una foto JPG o PNG."); }
     finally { URL.revokeObjectURL(url); }
   };
   return el("label", {class:"block text-xs mt-3"}, etiqueta + (obj[clave] ? " ✓ puesta" : ""), i);
 }
+let original;
+function mostrar(){
+  original = cfg; if (esDueno) cfg = limpiar(original);
+  pintar(); cfg = original;
+}
 /* La vista previa usa la versión validada; lo escrito se conserva tal cual. */
 function cambio(){
-  const borrador = cfg;
-  guardar(); cfg = limpiar(borrador); pintar(); cfg = borrador;
+  guardar(); mostrar();
 }
 const seccion = (titulo, abierta, ...hijos) =>
   el("details", {class:"mt-3 border border-neutral-800 rounded-xl p-3", open:abierta},
     el("summary", {class:"font-semibold cursor-pointer"}, titulo), ...hijos);
 
-function editar(abiertaProductos = false){
+function ventana(titulo, ...hijos){
   const posicion = $("editor").hidden ? 0 : $("editor").scrollTop;
+  $("hoja").hidden = true;
+  $("editor").replaceChildren(
+    el("div", {class:"flex justify-between items-center"},
+      el("h2", {class:"text-lg font-semibold"}, titulo),
+      el("button", {class:"chip", onclick:cerrar}, "✓ Listo")),
+    ...hijos);
+  abrir("editor");
+  $("editor").scrollTop = posicion;
+}
+
+function ventanaPerfil(){
+  redibujar = ventanaPerfil;
+  ventana("Editar perfil",
+    subirFoto("Logo o foto de perfil", cfg, "logo"),
+    campo("Nombre de tu tienda", cfg, "nombre"), campo("Descripción", cfg, "bio"),
+    campo("WhatsApp con código de país (ej. 504…)", cfg, "telefono", "tel"),
+    campo("Usuario de Instagram", cfg, "instagram"), campo("Usuario de TikTok", cfg, "tiktok"),
+    seccion("Colores y letras", false,
+      el("div", {class:"flex flex-wrap gap-2 mt-3"}, ...Object.entries(TEMAS).map(([n,t]) =>
+        el("button", {class:"chip", onclick:() => { Object.assign(cfg, t); cambio(); ventanaPerfil(); }}, n))),
+      campo("Fondo", cfg, "bg", "color"), campo("Tarjetas", cfg, "card", "color"),
+      campo("Bordes", cfg, "line", "color"), campo("Texto", cfg, "text", "color"),
+      campo("Color de acento", cfg, "accent", "color"),
+      selector("Letra de títulos", "ft", FUENTES), selector("Letra del texto", "fb", FUENTES),
+      selector("Productos en", "forma", ["rejilla","lista"]),
+      campo("Redondeo de esquinas", cfg, "radio", "range", {min:0, max:28}),
+      campo("Símbolo de moneda", cfg, "moneda"), campo("Saludo del pedido", cfg, "saludo")));
+}
+
+function ventanaProducto(p){
+  redibujar = () => ventanaProducto(p);
+  ventana("Producto",
+    subirFoto("Foto del producto", p, "foto"),
+    p.foto ? el("img", {src:urlSegura(p.foto), alt:"", class:"mt-2 rounded-xl", style:"max-height:9rem", referrerpolicy:"no-referrer"}) : null,
+    campo("Nombre", p, "nombre"), campo("Precio", p, "precio", "number", {min:0, inputmode:"decimal"}),
+    campo("Descripción", p, "desc"), campo("Categoría", p, "cat"),
+    campo("Opción extra (si quieres)", p, "tallas", "text", {placeholder:"Ej. Color: negro, café"}),
+    el("button", {class:"boton mt-4", style:"background:#fff;color:#000", onclick:nuevoProducto}, "＋ Crear otro producto"),
+    el("button", {class:"boton2 mt-2 text-sm", onclick:() => {
+      if (confirm("¿Borrar este producto?")){ cfg.productos.splice(cfg.productos.indexOf(p),1); cambio(); cerrar(); }
+    }}, "Borrar producto"));
+}
+const vacio = p => !p.nombre && !p.foto && !p.precio && !p.desc;
+function quitarVacios(){
+  if (!esDueno) return;
+  const n = cfg.productos.length;
+  cfg.productos = cfg.productos.filter(p => !vacio(p));
+  if (n !== cfg.productos.length) cambio();
+}
+function nuevoProducto(){
+  quitarVacios();
+  if (cfg.productos.length >= 60){ alert("Llegaste al máximo de 60 productos."); return; }
+  const p = {nombre:"",precio:0,foto:"",desc:"",tallas:"",cat:"",agotado:false};
+  cfg.productos.push(p); cambio();
+  $("editor").hidden = true;
+  ventanaProducto(p);
+}
+
+function ventanaPublicar(){
+  redibujar = ventanaPublicar;
   const salida = el("textarea", {class:"campo mt-2", rows:3, readonly:true, hidden:true});
   const estado = el("p", {class:"text-xs mt-2", role:"status"});
   const generar = async () => {
@@ -276,67 +347,26 @@ function editar(abiertaProductos = false){
       (enlace.length > 200 ? "Es largo: pásalo por un acortador antes de ponerlo en tu bio. " : "") +
       (location.protocol === "file:" ? "Ojo: abriste el archivo desde tu teléfono; este enlace solo funcionará para otros cuando la página esté publicada en internet." : "");
   };
-  const productos = cfg.productos.map((p,n) => {
-    const titulo = el("summary", {class:"cursor-pointer text-sm py-1"}, p.nombre || "Producto sin nombre");
-    const caja = el("details", {class:"mt-2 border-t border-neutral-800 pt-2", open: p === abierto},
-      titulo,
-      subirFoto("Foto del producto", p, "foto"),
-      campo("Nombre", p, "nombre"), campo("Precio", p, "precio", "number", {min:0, inputmode:"decimal"}),
-      campo("Descripción", p, "desc"),
-      campo("Categoría", p, "cat"),
-      campo("Opción extra (si quieres)", p, "tallas", "text", {placeholder:"Ej. Color: negro, café"}),
-      el("button", {class:"boton2 mt-3 text-sm", onclick:() => {
-        if (confirm("¿Borrar este producto?")){ cfg.productos.splice(n,1); cambio(); editar(true); }
-      }}, "Borrar producto"));
-    caja.addEventListener("input", () => titulo.textContent = p.nombre || "Producto sin nombre");
-    caja.addEventListener("toggle", () => { if (caja.open) abierto = p; });
-    return caja;
-  });
   const anterior = el("input", {class:"campo", placeholder:"Pega aquí tu enlace anterior"});
-  $("editor").replaceChildren(
-    el("div", {class:"flex justify-between items-center"},
-      el("h2", {class:"text-lg font-semibold"}, "Modo Editor"),
-      el("button", {class:"chip", onclick:cerrar}, "Ver tienda")),
-    seccion("Tu tienda", !abiertaProductos,
-      campo("Nombre", cfg, "nombre"), campo("Descripción", cfg, "bio"),
-      campo("WhatsApp con código de país (ej. 504…)", cfg, "telefono", "tel"),
-      subirFoto("Logo", cfg, "logo"),
-      campo("Usuario de Instagram", cfg, "instagram"), campo("Usuario de TikTok", cfg, "tiktok"),
-      campo("Símbolo de moneda", cfg, "moneda"), campo("Saludo del pedido", cfg, "saludo")),
-    seccion("Colores, letras y diseño", false,
-      el("div", {class:"flex flex-wrap gap-2 mt-3"}, ...Object.entries(TEMAS).map(([n,t]) =>
-        el("button", {class:"chip", onclick:() => { Object.assign(cfg, t); cambio(); editar(); }}, n))),
-      campo("Fondo", cfg, "bg", "color"), campo("Tarjetas", cfg, "card", "color"),
-      campo("Bordes", cfg, "line", "color"), campo("Texto", cfg, "text", "color"),
-      campo("Color de acento", cfg, "accent", "color"),
-      selector("Letra de títulos", "ft", FUENTES), selector("Letra del texto", "fb", FUENTES),
-      selector("Productos en", "forma", ["rejilla","lista"]),
-      campo("Redondeo de esquinas", cfg, "radio", "range", {min:0, max:28})),
-    seccion(`Productos (${cfg.productos.length})`, abiertaProductos, ...productos,
-      el("button", {class:"boton2 mt-3", onclick:() => {
-        if (cfg.productos.length >= 60) return;
-        abierto = {nombre:"",precio:0,foto:"",desc:"",tallas:"",cat:"",agotado:false};
-        cfg.productos.push(abierto);
-        cambio(); editar(true);
-      }}, "+ Agregar producto")),
-    seccion("Recuperar una tienda", false, anterior,
-      el("button", {class:"boton2 mt-2", onclick:async () => {
-        try {
-          const m = anterior.value.split("#s=")[1];
-          cfg = limpiar(await decodificar(m.trim())); cambio(); editar();
-        } catch { alert("Ese enlace no es válido."); }
-      }}, "Cargar")),
+  ventana("Publicar",
     el("button", {class:"boton mt-4", style:"background:#fff;color:#000", onclick:() => {
       const a = el("a", {href:URL.createObjectURL(new Blob([JSON.stringify(limpiar(cfg))], {type:"application/json"})), download:"tienda.json"});
       document.body.append(a); a.click(); a.remove();
       estado.textContent = "Sube tienda.json a la carpeta link-tienda del repo y tu link corto mostrará esta tienda.";
     }}, "Descargar mi tienda"),
     el("button", {class:"boton2 mt-2", onclick:generar}, "Crear enlace sin subir archivo"),
-    salida, estado);
-  abrir("editor");
-  $("editor").scrollTop = posicion;
+    salida, estado,
+    seccion("Recuperar una tienda", false, anterior,
+      el("button", {class:"boton2 mt-2", onclick:async () => {
+        try {
+          const m = anterior.value.split("#s=")[1];
+          cfg = limpiar(await decodificar(m.trim())); cambio(); ventanaPublicar();
+        } catch { alert("Ese enlace no es válido."); }
+      }}, "Cargar")));
 }
-$("btnEditor").onclick = () => editar();
+$("btnPerfil").onclick = () => { quitarVacios(); $("editor").hidden = true; ventanaPerfil(); };
+$("btnNuevo").onclick = nuevoProducto;
+$("btnPublicar").onclick = () => { quitarVacios(); $("editor").hidden = true; ventanaPublicar(); };
 
 async function iniciar(){
   const m = location.hash.match(/^#s=(.+)$/);
@@ -358,10 +388,10 @@ async function iniciar(){
       let g = null;
       try { g = JSON.parse(localStorage.getItem("linkTienda")); } catch {}
       cfg = g || publicada || structuredClone(DEMO);
-      $("btnEditor").hidden = false;
+      $("barra").hidden = false; $("tienda").style.paddingTop = "4rem";
     }
   }
-  const borrador = cfg; cfg = limpiar(borrador); pintar(); if (esDueno) cfg = borrador;
+  mostrar();
 }
 addEventListener("hashchange", () => location.reload());
 iniciar();
