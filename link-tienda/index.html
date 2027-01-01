@@ -5,9 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0A0A0A">
 <title>Tienda</title>
-<script src="https://cdn.tailwindcss.com"></script>
 <link id="fuentes" rel="stylesheet">
 <style>
+  *,*::before,*::after{box-sizing:border-box}
+  h1,h2,p,ol,ul,figure{margin:0;padding:0}
+  h1,h2{font-weight:400}
+  button,input,select,textarea{font:inherit;color:inherit;margin:0}
+  button{background:transparent;border:0 solid;padding:0}
+  a{color:inherit;text-decoration:none}
+  img{display:block;max-width:100%}
+  body{line-height:1.5}
+  .mx-auto{margin-left:auto;margin-right:auto}.max-w-md{max-width:28rem}
+  .block{display:block}.flex{display:flex}.grid{display:grid}
+  .flex-wrap{flex-wrap:wrap}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}
+  .shrink-0{flex-shrink:0}.grid-cols-1{grid-template-columns:minmax(0,1fr)}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gap-2{gap:.5rem}.gap-3{gap:.75rem}
+  .w-full{width:100%}.w-24{width:6rem}.w-28{width:7rem}.h-10{height:2.5rem}.h-24{height:6rem}
+  .p-3{padding:.75rem}.p-6{padding:1.5rem}.px-4{padding-left:1rem;padding-right:1rem}
+  .py-1{padding-top:.25rem;padding-bottom:.25rem}.py-2{padding-top:.5rem;padding-bottom:.5rem}
+  .pt-2{padding-top:.5rem}.pt-8{padding-top:2rem}.pb-1{padding-bottom:.25rem}.pb-32{padding-bottom:8rem}
+  .mt-1{margin-top:.25rem}.mt-2{margin-top:.5rem}.mt-3{margin-top:.75rem}.mt-4{margin-top:1rem}.mt-7{margin-top:1.75rem}
+  .mb-3{margin-bottom:.75rem}.mb-4{margin-bottom:1rem}.my-4{margin-top:1rem;margin-bottom:1rem}
+  .text-xs{font-size:.75rem}.text-sm{font-size:.875rem}.text-lg{font-size:1.125rem}.text-2xl{font-size:1.5rem}.text-3xl{font-size:1.875rem}
+  .text-left{text-align:left}.text-center{text-align:center}.font-medium{font-weight:500}.font-semibold{font-weight:600}
+  .tracking-widest{letter-spacing:.1em}.opacity-70{opacity:.7}.object-cover{object-fit:cover}
+  .overflow-hidden{overflow:hidden}.overflow-x-auto{overflow-x:auto}.cursor-pointer{cursor:pointer}
+  .rounded-lg{border-radius:.5rem}.rounded-xl{border-radius:.75rem}.rounded-full{border-radius:999px}
+  .border{border:1px solid}.border-t{border-top:1px solid}.border-neutral-800{border-color:#262626}
   :root{--bg:#0A0A0A;--card:#141414;--line:#262626;--text:#FFFFFF;--accent:#C9A96E;--radius:16px;--ft:'Playfair Display';--fb:'Inter'}
   body{background:var(--bg);color:var(--text);font-family:var(--fb),system-ui,sans-serif;margin:0}
   .titulo{font-family:var(--ft),serif}
@@ -191,7 +215,10 @@ function pintar(){
   pintarBotonBolsa();
 }
 
-function abrir(id){ $("velo").hidden = false; $(id).hidden = false; }
+function limpiarHuecos(id){
+  [...$(id).childNodes].forEach(n => { if (n.nodeType === 3 && n.textContent === "null") n.remove(); });
+}
+function abrir(id){ limpiarHuecos(id); $("velo").hidden = false; $(id).hidden = false; }
 function cerrar(){ $("velo").hidden = $("hoja").hidden = $("editor").hidden = true; quitarVacios(); }
 $("velo").onclick = cerrar;
 addEventListener("keydown", e => { if (e.key === "Escape") cerrar(); });
@@ -474,7 +501,7 @@ async function iniciar(){
     const q = new URLSearchParams(location.search), t = q.get("t");
     const pedida = t && /^[a-z0-9-]{1,40}$/.test(t) ? `tiendas/${t}.json` : "tienda.json";
     let publicada = null;
-    try { const r = await fetch(pedida, {cache:"no-cache"}); if (r.ok) publicada = limpiar(await r.json()); } catch {}
+    if (location.protocol.startsWith("http")) try { const r = await fetch(pedida, {cache:"no-cache"}); if (r.ok) publicada = limpiar(await r.json()); } catch {}
     if (t && !publicada){ $("tienda").textContent = "No se encontró esta tienda."; return; }
     if (publicada && !q.has("editar") && !q.has("crear")) cfg = publicada;
     else {
