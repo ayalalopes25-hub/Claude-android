@@ -342,29 +342,50 @@ async function comprimir(archivo){
   return salida;
 }
 function fotosProducto(p){
-  const miniaturas = p.fotos.map((f,n) => el("div", {class:"text-center"},
-    el("img", {src:urlSegura(f), alt:`Foto ${n+1}`, class:"rounded-lg", style:"width:4.5rem;height:4.5rem;object-fit:cover", referrerpolicy:"no-referrer"}),
-    el("button", {class:"text-xs mt-1", onclick:() => { p.fotos.splice(n,1); cambio(); redibujar(); }}, "Quitar")));
-  const archivo = el("input", {type:"file", accept:"image/*,.heic,.heif,.avif", multiple:true, class:"campo"});
-  archivo.onchange = async () => {
-    const elegidas = [...archivo.files], libres = 5 - p.fotos.length;
-    for (const f of elegidas.slice(0, libres)){
-      try { p.fotos.push(await comprimir(f)); } catch { alert(`No se pudo leer «${f.name}». Prueba con una captura de pantalla de esa foto.`); }
-    }
-    if (elegidas.length > libres) alert("Máximo 5 fotos por producto.");
-    cambio(); redibujar();
+  const mini = (f, n) => el("div", {class:"text-center"},
+    el("img", {src:urlSegura(f), alt:`Foto ${n+1}`, class:"rounded-lg", style:"width:3.5rem;height:3.5rem;object-fit:cover", referrerpolicy:"no-referrer"}),
+    el("button", {class:"text-xs mt-1", onclick:() => { p.fotos.splice(n,1); cambio(); redibujar(); }}, "Quitar"));
+  /* portada: reemplaza la primera foto. Las demás se agregan al final. */
+  const galeria = portada => {
+    const i = el("input", {type:"file", accept:"image/*,.heic,.heif,.avif", multiple:!portada, hidden:true});
+    i.onchange = async () => {
+      const elegidas = [...i.files], libres = portada ? 1 : 5 - p.fotos.length;
+      for (const f of elegidas.slice(0, libres)){
+        try {
+          const foto = await comprimir(f);
+          if (portada) p.fotos.splice(0, 1, foto); else p.fotos.push(foto);
+        } catch { alert(`No se pudo leer «${f.name}». Prueba con una captura de pantalla de esa foto.`); }
+      }
+      if (elegidas.length > libres) alert("Máximo 5 fotos por producto.");
+      cambio(); redibujar();
+    };
+    return el("label", {class:"boton2 block text-sm text-center mt-2"},
+      portada ? (p.fotos.length ? "Cambiar portada" : "＋ Subir portada") : "＋ Agregar", i);
   };
-  const enlace = el("input", {type:"url", class:"campo", placeholder:"https://…"});
-  enlace.onchange = () => {
-    const u = enlace.value.trim(); if (!u) return;
-    if (!urlSegura(u)){ alert("El enlace debe empezar con https://"); return; }
-    p.fotos.push(u); cambio(); redibujar();
+  const enlace = portada => {
+    const i = el("input", {type:"url", class:"campo mt-2", placeholder:"o pega enlace", "aria-label": portada ? "Enlace de la portada" : "Enlace de otra imagen"});
+    i.onchange = () => {
+      const u = i.value.trim(); if (!u) return;
+      if (!urlSegura(u)){ alert("El enlace debe empezar con https://"); return; }
+      if (portada) p.fotos.splice(0, 1, u); else p.fotos.push(u);
+      cambio(); redibujar();
+    };
+    return i;
   };
-  return el("div", {class:"mt-3"},
-    el("p", {class:"text-xs"}, `Fotos del producto (${p.fotos.length} de 5). La primera es la portada.`),
-    el("div", {class:"flex flex-wrap gap-2 mt-2"}, ...miniaturas),
-    p.fotos.length < 5 ? el("label", {class:"block text-xs mt-3"}, "Subir desde la galería", archivo) : null,
-    p.fotos.length < 5 ? el("label", {class:"block text-xs mt-3"}, "…o pega el enlace de una foto (para crear tu propio link)", enlace) : null);
+  const extras = p.fotos.slice(1);
+  /* Sin portada todavía, no se ofrecen más imágenes: así la primera siempre es la portada. */
+  return el("div", {class:"grid grid-cols-2 gap-3 mt-3"},
+    el("div", {class:"border border-neutral-800 rounded-xl p-3"},
+      el("p", {class:"text-sm font-semibold"}, "Foto de portada"),
+      el("div", {class:"flex justify-center mt-2"}, p.fotos.length ? mini(p.fotos[0], 0) : null),
+      galeria(true), enlace(true)),
+    el("div", {class:"border border-neutral-800 rounded-xl p-3"},
+      el("p", {class:"text-sm font-semibold"}, "Agregar más imágenes"),
+      el("p", {class:"text-xs opacity-70"}, `${extras.length} de 4`),
+      el("div", {class:"flex flex-wrap justify-center gap-2 mt-2"}, ...extras.map((f,n) => mini(f, n+1))),
+      !p.fotos.length ? el("p", {class:"text-xs mt-2 opacity-70"}, "Primero sube la portada.") : null,
+      p.fotos.length && p.fotos.length < 5 ? galeria(false) : null,
+      p.fotos.length && p.fotos.length < 5 ? enlace(false) : null));
 }
 let original;
 function mostrar(){
