@@ -108,7 +108,7 @@ async function decodificar(t){
   return JSON.parse(new TextDecoder().decode(b));
 }
 
-let cfg, esDueno = false, filtro = "Todo", bolsa = [];
+let cfg, esDueno = false, filtro = "Todo", bolsa = [], abierto = null;
 const precio = n => `${cfg.moneda} ${n.toLocaleString("es-HN")}`;
 const guardar = () => {
   if (esDueno) try { localStorage.setItem("linkTienda", JSON.stringify(cfg)); }
@@ -165,14 +165,16 @@ addEventListener("keydown", e => { if (e.key === "Escape") cerrar(); });
 
 function verProducto(p){
   let talla = "";
-  const tallas = p.tallas.split(",").map(t => t.trim()).filter(Boolean);
+  const corte = p.tallas.indexOf(":");
+  const rotulo = corte < 0 ? "" : p.tallas.slice(0, corte).trim();
+  const tallas = p.tallas.slice(corte + 1).split(",").map(t => t.trim()).filter(Boolean);
   const aviso = el("p", {class:"text-sm mt-2", role:"alert"});
   const botones = tallas.map(t => el("button", {class:"chip", onclick:e => {
     talla = t; botones.forEach(b => b.classList.remove("activo")); e.currentTarget.classList.add("activo"); aviso.textContent = "";
   }}, t));
   const elegir = despues => () => {
-    if (tallas.length && !talla){ aviso.textContent = "Elige una talla."; return; }
-    despues({nombre:p.nombre, precio:p.precio, talla});
+    if (tallas.length && !talla){ aviso.textContent = "Elige una opción."; return; }
+    despues({nombre:p.nombre, precio:p.precio, talla: talla && rotulo ? rotulo+": "+talla : talla});
   };
   $("hoja").replaceChildren(
     el("button", {class:"chip mb-3", onclick:cerrar}, "✕ Cerrar"),
@@ -180,7 +182,8 @@ function verProducto(p){
     el("h2", {class:"titulo text-2xl mt-4"}, p.nombre),
     el("p", {class:"mt-1", style:"color:var(--accent)"}, precio(p.precio)),
     el("p", {class:"mt-2 text-sm opacity-70"}, p.desc),
-    el("div", {class:"mt-4 flex flex-wrap gap-2"}, ...botones), aviso,
+    rotulo ? el("p", {class:"mt-4 text-sm"}, rotulo) : null,
+    el("div", {class:"mt-2 flex flex-wrap gap-2"}, ...botones), aviso,
     p.agotado ? el("p", {class:"mt-4 text-center"}, "Agotado") : el("div", {class:"mt-4 grid gap-2"},
       el("button", {class:"boton", onclick:elegir(i => { bolsa.push(i); cerrar(); pintarBotonBolsa(); })}, "Añadir al carrito")));
   abrir("hoja");
@@ -188,7 +191,7 @@ function verProducto(p){
 
 function pedir(items){
   if (!cfg.telefono){ alert("Esta tienda todavía no tiene número de WhatsApp. Agrégalo en el Modo Editor."); return; }
-  const lineas = items.map(i => `• ${i.nombre}${i.talla ? " (talla "+i.talla+")" : ""} - ${precio(i.precio)}`);
+  const lineas = items.map(i => `• ${i.nombre}${i.talla ? " ("+i.talla+")" : ""} - ${precio(i.precio)}`);
   const total = items.reduce((s,i) => s + i.precio, 0);
   const msg = [cfg.saludo, ...lineas, `Total: ${precio(total)}`].join("\n");
   location.href = `https://wa.me/${cfg.telefono}?text=${encodeURIComponent(msg)}`;
@@ -240,7 +243,7 @@ function subirFoto(etiqueta, obj, clave){
       const k = Math.min(1, 720 / Math.max(img.width, img.height));
       const c = el("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
       const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(img,0,0,c.width,c.height);
-      obj[clave] = c.toDataURL("image/jpeg", .72); cambio(); editar(clave === "foto");
+      obj[clave] = c.toDataURL("image/jpeg", .72); if (clave === "foto") abierto = obj; cambio(); editar(clave === "foto");
     } catch { alert("No se pudo leer esa imagen. Prueba con una foto JPG o PNG."); }
     finally { URL.revokeObjectURL(url); }
   };
@@ -256,6 +259,7 @@ const seccion = (titulo, abierta, ...hijos) =>
     el("summary", {class:"font-semibold cursor-pointer"}, titulo), ...hijos);
 
 function editar(abiertaProductos = false){
+  const posicion = $("editor").hidden ? 0 : $("editor").scrollTop;
   const salida = el("textarea", {class:"campo mt-2", rows:3, readonly:true, hidden:true});
   const estado = el("p", {class:"text-xs mt-2", role:"status"});
   const generar = async () => {
@@ -273,16 +277,20 @@ function editar(abiertaProductos = false){
       (location.protocol === "file:" ? "Ojo: abriste el archivo desde tu teléfono; este enlace solo funcionará para otros cuando la página esté publicada en internet." : "");
   };
   const productos = cfg.productos.map((p,n) => {
-    const ago = el("input", {type:"checkbox"}); ago.checked = p.agotado;
-    ago.onchange = () => { p.agotado = ago.checked; cambio(); };
-    return el("div", {class:"mt-3 border-t border-neutral-800 pt-2"},
+    const titulo = el("summary", {class:"cursor-pointer text-sm py-1"}, p.nombre || "Producto sin nombre");
+    const caja = el("details", {class:"mt-2 border-t border-neutral-800 pt-2", open: p === abierto},
+      titulo,
+      subirFoto("Foto del producto", p, "foto"),
       campo("Nombre", p, "nombre"), campo("Precio", p, "precio", "number", {min:0, inputmode:"decimal"}),
-      subirFoto("Foto del producto", p, "foto"), campo("Descripción", p, "desc"),
-      campo("Tallas (separadas por coma)", p, "tallas"), campo("Categoría", p, "cat"),
-      el("label", {class:"flex gap-2 mt-3 text-sm"}, ago, "Agotado"),
-      el("button", {class:"boton2 mt-2 text-sm", onclick:() => {
+      campo("Descripción", p, "desc"),
+      campo("Categoría", p, "cat"),
+      campo("Opción extra (si quieres)", p, "tallas", "text", {placeholder:"Ej. Color: negro, café"}),
+      el("button", {class:"boton2 mt-3 text-sm", onclick:() => {
         if (confirm("¿Borrar este producto?")){ cfg.productos.splice(n,1); cambio(); editar(true); }
       }}, "Borrar producto"));
+    caja.addEventListener("input", () => titulo.textContent = p.nombre || "Producto sin nombre");
+    caja.addEventListener("toggle", () => { if (caja.open) abierto = p; });
+    return caja;
   });
   const anterior = el("input", {class:"campo", placeholder:"Pega aquí tu enlace anterior"});
   $("editor").replaceChildren(
@@ -307,7 +315,8 @@ function editar(abiertaProductos = false){
     seccion(`Productos (${cfg.productos.length})`, abiertaProductos, ...productos,
       el("button", {class:"boton2 mt-3", onclick:() => {
         if (cfg.productos.length >= 60) return;
-        cfg.productos.push({nombre:"Nuevo producto",precio:0,foto:"",desc:"",tallas:"",cat:"",agotado:false});
+        abierto = {nombre:"",precio:0,foto:"",desc:"",tallas:"",cat:"",agotado:false};
+        cfg.productos.push(abierto);
         cambio(); editar(true);
       }}, "+ Agregar producto")),
     seccion("Recuperar una tienda", false, anterior,
@@ -325,6 +334,7 @@ function editar(abiertaProductos = false){
     el("button", {class:"boton2 mt-2", onclick:generar}, "Crear enlace sin subir archivo"),
     salida, estado);
   abrir("editor");
+  $("editor").scrollTop = posicion;
 }
 $("btnEditor").onclick = () => editar();
 
