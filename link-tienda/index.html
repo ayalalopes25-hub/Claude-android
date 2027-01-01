@@ -21,6 +21,8 @@
   .hoja{position:fixed;inset:auto 0 0 0;max-width:30rem;margin:auto;max-height:90dvh;overflow:auto;z-index:40;border-radius:24px 24px 0 0;padding:1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom))}
   .velo{position:fixed;inset:0;background:#000a;z-index:30}
   .panel{background:#141414;color:#fff;border:1px solid #262626;font-family:system-ui,sans-serif}
+  .carrusel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:.5rem}
+  .carrusel>*{flex:0 0 100%;scroll-snap-align:center}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -90,7 +92,7 @@ function limpiar(c){
   o.radio = Math.min(28, Math.max(0, Number(c.radio) || 0));
   o.productos = (Array.isArray(c.productos) ? c.productos : []).slice(0, 60).map(p => ({
     nombre: texto(p?.nombre, 80), precio: Math.max(0, Number(p?.precio) || 0),
-    foto: urlSegura(p?.foto), desc: texto(p?.desc, 400), tallas: texto(p?.tallas, 120),
+    fotos: (Array.isArray(p?.fotos) ? p.fotos : [p?.foto]).map(urlSegura).filter(Boolean).slice(0, 5), desc: texto(p?.desc, 400), tallas: texto(p?.tallas, 120),
     cat: texto(p?.cat, 30), agotado: !!p?.agotado
   }));
   return o;
@@ -148,7 +150,7 @@ function pintar(){
     el("button", {class:"chip w-full mt-1", onclick:() => ventanaProducto(original.productos[i])}, "✎ Editar")) : tarjeta;
   const tarjetas = cfg.productos.map((p,i) => ({...p, i})).filter(p => filtro === "Todo" || p.cat === filtro).map(p =>
     envolver(p.i, el("button", {class:"tarjeta overflow-hidden text-left w-full "+(lista ? "flex items-center" : "block"), onclick:() => verProducto(p)},
-      el("div", {class: lista ? "w-28 shrink-0" : ""}, imagen(p.foto, p.nombre, "foto")),
+      el("div", {class: lista ? "w-28 shrink-0" : ""}, imagen(p.fotos[0], p.nombre, "foto")),
       el("div", {class:"p-3"},
         el("p", {class:"text-sm font-medium"}, p.nombre),
         el("p", {class:"text-sm mt-1", style:"color:var(--accent)"}, p.agotado ? "Agotado" : precio(p.precio))))));
@@ -185,7 +187,8 @@ function verProducto(p){
   };
   $("hoja").replaceChildren(
     el("button", {class:"chip mb-3", onclick:cerrar}, "✕ Cerrar"),
-    imagen(p.foto, p.nombre, "foto tarjeta"),
+    el("div", {class:"carrusel"}, ...(p.fotos.length ? p.fotos : [""]).map(f => imagen(f, p.nombre, "foto tarjeta"))),
+    p.fotos.length > 1 ? el("p", {class:"text-xs text-center mt-2 opacity-70"}, `Desliza para ver las ${p.fotos.length} fotos →`) : null,
     el("h2", {class:"titulo text-2xl mt-4"}, p.nombre),
     el("p", {class:"mt-1", style:"color:var(--accent)"}, precio(p.precio)),
     el("p", {class:"mt-2 text-sm opacity-70"}, p.desc),
@@ -250,17 +253,45 @@ function subirFoto(etiqueta, obj, clave){
   const i = el("input", {type:"file", accept:"image/*", class:"campo"});
   i.onchange = async () => {
     const archivo = i.files[0]; if (!archivo) return;
-    const url = URL.createObjectURL(archivo), img = new Image();
-    try {
-      img.src = url; await img.decode();
-      const k = Math.min(1, 720 / Math.max(img.width, img.height));
-      const c = el("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
-      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(img,0,0,c.width,c.height);
-      obj[clave] = c.toDataURL("image/jpeg", .72); cambio(); redibujar();
-    } catch { alert("No se pudo leer esa imagen. Prueba con una foto JPG o PNG."); }
-    finally { URL.revokeObjectURL(url); }
+    try { obj[clave] = await comprimir(archivo); cambio(); redibujar(); }
+    catch { alert("No se pudo leer esa imagen. Prueba con una foto JPG o PNG."); }
   };
   return el("label", {class:"block text-xs mt-3"}, etiqueta + (obj[clave] ? " ✓ puesta" : ""), i);
+}
+async function comprimir(archivo){
+  const url = URL.createObjectURL(archivo), img = new Image();
+  try {
+    img.src = url; await img.decode();
+    const k = Math.min(1, 720 / Math.max(img.width, img.height));
+    const c = el("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(img,0,0,c.width,c.height);
+    return c.toDataURL("image/jpeg", .72);
+  } finally { URL.revokeObjectURL(url); }
+}
+function fotosProducto(p){
+  const miniaturas = p.fotos.map((f,n) => el("div", {class:"text-center"},
+    el("img", {src:urlSegura(f), alt:`Foto ${n+1}`, class:"rounded-lg", style:"width:4.5rem;height:4.5rem;object-fit:cover", referrerpolicy:"no-referrer"}),
+    el("button", {class:"text-xs mt-1", onclick:() => { p.fotos.splice(n,1); cambio(); redibujar(); }}, "Quitar")));
+  const archivo = el("input", {type:"file", accept:"image/*", multiple:true, class:"campo"});
+  archivo.onchange = async () => {
+    const elegidas = [...archivo.files], libres = 5 - p.fotos.length;
+    for (const f of elegidas.slice(0, libres)){
+      try { p.fotos.push(await comprimir(f)); } catch { alert("Una imagen no se pudo leer. Usa JPG o PNG."); }
+    }
+    if (elegidas.length > libres) alert("Máximo 5 fotos por producto.");
+    cambio(); redibujar();
+  };
+  const enlace = el("input", {type:"url", class:"campo", placeholder:"https://…"});
+  enlace.onchange = () => {
+    const u = enlace.value.trim(); if (!u) return;
+    if (!urlSegura(u)){ alert("El enlace debe empezar con https://"); return; }
+    p.fotos.push(u); cambio(); redibujar();
+  };
+  return el("div", {class:"mt-3"},
+    el("p", {class:"text-xs"}, `Fotos del producto (${p.fotos.length} de 5). La primera es la portada.`),
+    el("div", {class:"flex flex-wrap gap-2 mt-2"}, ...miniaturas),
+    p.fotos.length < 5 ? el("label", {class:"block text-xs mt-3"}, "Subir desde la galería", archivo) : null,
+    p.fotos.length < 5 ? el("label", {class:"block text-xs mt-3"}, "…o pega el enlace de una foto (para crear tu propio link)", enlace) : null);
 }
 let original;
 function mostrar(){
@@ -293,7 +324,7 @@ function ventanaPerfil(){
     seccion("📖 Instrucciones: cómo usarlo", false,
       el("ol", {class:"mt-3 text-sm", style:"list-style:decimal;padding-left:1.2rem;line-height:1.7"}, ...[
         "Aquí en «Editar perfil» pon el nombre de tu tienda y tu WhatsApp con código de país (504…).",
-        "Toca «＋ Producto» y pon foto, nombre, precio y categoría.",
+        "Toca «＋ Producto» y pon fotos (hasta 5), nombre, precio y categoría.",
         "Para las fotos y el logo: súbelas a imgbb.com y pega el enlace directo (termina en .jpg o .png).",
         "Toca «🔗 Publicar» y luego «Crear mi link».",
         "Acorta el link y pégalo en tu TikTok."
@@ -320,8 +351,7 @@ function ventanaPerfil(){
 function ventanaProducto(p){
   redibujar = () => ventanaProducto(p);
   ventana("Producto",
-    subirFoto("Foto del producto", p, "foto"), enlaceFoto(p, "foto"),
-    p.foto ? el("img", {src:urlSegura(p.foto), alt:"", class:"mt-2 rounded-xl", style:"max-height:9rem", referrerpolicy:"no-referrer"}) : null,
+    fotosProducto(p),
     campo("Nombre", p, "nombre"), campo("Precio", p, "precio", "number", {min:0, inputmode:"decimal"}),
     campo("Descripción", p, "desc"), campo("Categoría", p, "cat"),
     campo("Opción extra (si quieres)", p, "tallas", "text", {placeholder:"Ej. Color: negro, café"}),
@@ -330,7 +360,7 @@ function ventanaProducto(p){
       if (confirm("¿Borrar este producto?")){ cfg.productos.splice(cfg.productos.indexOf(p),1); cambio(); cerrar(); }
     }}, "Borrar producto"));
 }
-const vacio = p => !p.nombre && !p.foto && !p.precio && !p.desc;
+const vacio = p => !p.nombre && !p.fotos.length && !p.precio && !p.desc;
 function quitarVacios(){
   if (!esDueno) return;
   const n = cfg.productos.length;
@@ -340,7 +370,7 @@ function quitarVacios(){
 function nuevoProducto(){
   quitarVacios();
   if (cfg.productos.length >= 60){ alert("Llegaste al máximo de 60 productos."); return; }
-  const p = {nombre:"",precio:0,foto:"",desc:"",tallas:"",cat:"",agotado:false};
+  const p = {nombre:"",precio:0,fotos:[],desc:"",tallas:"",cat:"",agotado:false};
   cfg.productos.push(p); cambio();
   $("editor").hidden = true;
   ventanaProducto(p);
@@ -353,7 +383,7 @@ function ventanaPublicar(){
   const generar = async () => {
     const limpio = limpiar(cfg);
     if (!limpio.telefono){ estado.textContent = "Primero escribe tu número de WhatsApp en «Tu tienda»."; return; }
-    if ([limpio.logo, ...limpio.productos.map(p => p.foto)].some(f => f.startsWith("data:"))){
+    if ([limpio.logo, ...limpio.productos.flatMap(p => p.fotos)].some(f => f.startsWith("data:"))){
       estado.textContent = "Tu tienda tiene fotos de la galería: para crear tu propio link, cambia esas fotos (y el logo) por enlaces de imagen."; return;
     }
     const enlace = location.href.split("#")[0] + "#s=" + await codificar(limpio);
@@ -405,7 +435,7 @@ async function iniciar(){
       esDueno = true;
       let g = null;
       try { g = JSON.parse(localStorage.getItem("linkTienda")); } catch {}
-      cfg = g || (q.has("crear") ? null : publicada) || structuredClone(DEMO);
+      cfg = limpiar(g || (q.has("crear") ? null : publicada) || DEMO);
       $("barra").hidden = false; $("tienda").style.paddingTop = "4rem";
     }
   }
