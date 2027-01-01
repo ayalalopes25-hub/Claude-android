@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0A0A">
+<title>Tienda</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link id="fuentes" rel="stylesheet">
+<style>
+  :root{--bg:#0A0A0A;--card:#141414;--line:#262626;--text:#FFFFFF;--accent:#C9A96E;--radius:16px;--ft:'Playfair Display';--fb:'Inter'}
+  body{background:var(--bg);color:var(--text);font-family:var(--fb),system-ui,sans-serif;margin:0}
+  .titulo{font-family:var(--ft),serif}
+  .tarjeta{background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+  .chip{border:1px solid var(--line);border-radius:999px;padding:.45rem 1rem;font-size:.8rem;white-space:nowrap;cursor:pointer}
+  .chip.activo,.boton{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+  .boton{border-radius:var(--radius);padding:.85rem 1.2rem;font-weight:600;text-align:center;display:block;width:100%;cursor:pointer}
+  .boton2{border:1px solid var(--line);border-radius:var(--radius);padding:.7rem 1rem;width:100%;cursor:pointer}
+  .campo{width:100%;background:#0f0f0f;color:#fff;border:1px solid #333;border-radius:10px;padding:.6rem .7rem;font-size:16px}
+  .foto{width:100%;aspect-ratio:4/5;object-fit:cover;background:var(--line)}
+  .hoja{position:fixed;inset:auto 0 0 0;max-width:30rem;margin:auto;max-height:90dvh;overflow:auto;z-index:40;border-radius:24px 24px 0 0;padding:1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom))}
+  .velo{position:fixed;inset:0;background:#000a;z-index:30}
+  .panel{background:#141414;color:#fff;border:1px solid #262626;font-family:system-ui,sans-serif}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<main id="tienda" class="mx-auto max-w-md px-4 pt-8 pb-32"></main>
+
+<button id="btnBolsa" class="boton" style="position:fixed;bottom:1rem;left:1rem;right:1rem;max-width:26rem;margin:auto;width:auto;z-index:20" hidden></button>
+<button id="btnEditor" class="chip panel" style="position:fixed;top:.75rem;right:.75rem;z-index:20" hidden>✎ Modo Editor</button>
+
+<div id="velo" class="velo" hidden></div>
+<section id="hoja" class="hoja tarjeta" role="dialog" aria-modal="true" hidden></section>
+<section id="editor" class="hoja panel" role="dialog" aria-label="Modo Editor" hidden></section>
+
+<script>
+"use strict";
+const FUENTES = ["Playfair Display","Cormorant Garamond","Bodoni Moda","Cinzel","Bebas Neue","Syne","Inter","Montserrat","Jost","Space Grotesk"];
+const TEMAS = {
+  "Carbón":   {bg:"#0A0A0A",card:"#141414",line:"#262626",text:"#FFFFFF",accent:"#C9A96E"},
+  "Marfil":   {bg:"#F6F2EA",card:"#FFFFFF",line:"#E4DDD0",text:"#171512",accent:"#171512"},
+  "Street":   {bg:"#000000",card:"#101010",line:"#2B2B2B",text:"#F5F5F5",accent:"#D8FF3E"},
+  "Vino":     {bg:"#14080B",card:"#211015",line:"#3A1F27",text:"#F7ECEE",accent:"#E0B4A0"}
+};
+const DEMO = {
+  nombre:"MAISON NOIR", bio:"Streetwear de edición limitada · Envíos a todo el país",
+  logo:"", telefono:"", instagram:"", tiktok:"", moneda:"L", forma:"rejilla", radio:16,
+  ft:"Playfair Display", fb:"Inter", ...TEMAS["Carbón"],
+  saludo:"Hola, quiero hacer este pedido:",
+  productos:[
+    {nombre:"Hoodie Oversize",precio:1450,foto:"",desc:"Algodón pesado, corte amplio.",tallas:"S, M, L, XL",cat:"Ropa",agotado:false},
+    {nombre:"Camiseta Essential",precio:650,foto:"",desc:"Algodón peinado.",tallas:"S, M, L",cat:"Ropa",agotado:false},
+    {nombre:"Gorra Logo",precio:480,foto:"",desc:"Ajustable.",tallas:"",cat:"Accesorios",agotado:false}
+  ]
+};
+
+const $ = id => document.getElementById(id);
+function el(tag, attrs = {}, ...hijos){
+  const n = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs)){
+    if (k.startsWith("on")) n[k] = v;
+    else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
+  }
+  n.append(...hijos.filter(h => h !== null && h !== false && h !== undefined));
+  return n;
+}
+
+/* Todo lo que llega en el enlace es de terceros: se valida antes de usarlo. */
+const texto = (v, max) => typeof v === "string" ? v.slice(0, max) : "";
+const color = (v, def) => /^#[0-9a-f]{6}$/i.test(v) ? v : def;
+const urlSegura = v => /^https?:\/\//i.test(texto(v, 600)) ? v.slice(0, 600) : "";
+function limpiar(c){
+  c = c && typeof c === "object" ? c : {};
+  const o = {};
+  for (const [k,max] of [["nombre",60],["bio",200],["moneda",5],["saludo",200],["instagram",40],["tiktok",40]])
+    o[k] = texto(c[k] ?? DEMO[k], max);
+  o.telefono = texto(c.telefono, 20).replace(/\D/g, "");
+  o.logo = urlSegura(c.logo);
+  for (const k of ["bg","card","line","text","accent"]) o[k] = color(c[k], DEMO[k]);
+  o.ft = FUENTES.includes(c.ft) ? c.ft : DEMO.ft;
+  o.fb = FUENTES.includes(c.fb) ? c.fb : DEMO.fb;
+  o.forma = c.forma === "lista" ? "lista" : "rejilla";
+  o.radio = Math.min(28, Math.max(0, Number(c.radio) || 0));
+  o.productos = (Array.isArray(c.productos) ? c.productos : []).slice(0, 60).map(p => ({
+    nombre: texto(p?.nombre, 80), precio: Math.max(0, Number(p?.precio) || 0),
+    foto: urlSegura(p?.foto), desc: texto(p?.desc, 400), tallas: texto(p?.tallas, 120),
+    cat: texto(p?.cat, 30), agotado: !!p?.agotado
+  }));
+  return o;
+}
+
+/* Enlace: la tienda viaja comprimida después del # (no hace falta servidor). */
+async function pasar(bytes, flujo){
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(flujo)).arrayBuffer());
+}
+async function codificar(obj){
+  let b = new TextEncoder().encode(JSON.stringify(obj)), pre = "j";
+  if (window.CompressionStream){ b = await pasar(b, new CompressionStream("deflate-raw")); pre = "z"; }
+  let s = ""; b.forEach(x => s += String.fromCharCode(x));
+  return pre + btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+async function decodificar(t){
+  let b = Uint8Array.from(atob(t.slice(1).replace(/-/g,"+").replace(/_/g,"/")), x => x.charCodeAt(0));
+  if (t[0] === "z") b = await pasar(b, new DecompressionStream("deflate-raw"));
+  return JSON.parse(new TextDecoder().decode(b));
+}
+
+let cfg, esDueno = false, filtro = "Todo", bolsa = [];
+const precio = n => `${cfg.moneda} ${n.toLocaleString("es-HN")}`;
+const guardar = () => { if (esDueno) try { localStorage.setItem("linkTienda", JSON.stringify(cfg)); } catch {} };
+
+function aplicarTema(){
+  const r = document.documentElement.style;
+  for (const k of ["bg","card","line","text","accent"]) r.setProperty("--"+k, cfg[k]);
+  r.setProperty("--radius", cfg.radio+"px");
+  r.setProperty("--ft", `'${cfg.ft}'`); r.setProperty("--fb", `'${cfg.fb}'`);
+  const href = "https://fonts.googleapis.com/css2?" + [...new Set([cfg.ft,cfg.fb])]
+    .map(f => "family="+f.replace(/ /g,"+")).join("&") + "&display=swap";
+  if ($("fuentes").getAttribute("href") !== href) $("fuentes").href = href;
+  document.querySelector('meta[name="theme-color"]').content = cfg.bg;
+  document.title = cfg.nombre || "Tienda";
+}
+
+const imagen = (src, alt, clase) => src
+  ? el("img", {src, alt, class:clase, loading:"lazy", referrerpolicy:"no-referrer"})
+  : el("div", {class:clase+" flex items-center justify-center titulo text-3xl"}, (alt || "•").charAt(0));
+
+function pintar(){
+  aplicarTema();
+  const cats = ["Todo", ...new Set(cfg.productos.map(p => p.cat).filter(Boolean))];
+  if (!cats.includes(filtro)) filtro = "Todo";
+  const redes = [["Instagram", cfg.instagram, "https://instagram.com/"], ["TikTok", cfg.tiktok, "https://tiktok.com/@"]]
+    .filter(r => r[1]).map(([n,u,base]) =>
+      el("a", {class:"chip", href:base+encodeURIComponent(u.replace(/^@/,"")), target:"_blank", rel:"noopener"}, n));
+  if (cfg.telefono) redes.push(el("a", {class:"chip", href:"https://wa.me/"+cfg.telefono, target:"_blank", rel:"noopener"}, "WhatsApp"));
+  const lista = cfg.forma === "lista";
+  const tarjetas = cfg.productos.filter(p => filtro === "Todo" || p.cat === filtro).map(p =>
+    el("button", {class:"tarjeta overflow-hidden text-left "+(lista ? "flex items-center" : "block"), onclick:() => verProducto(p)},
+      el("div", {class: lista ? "w-28 shrink-0" : ""}, imagen(p.foto, p.nombre, "foto")),
+      el("div", {class:"p-3"},
+        el("p", {class:"text-sm font-medium"}, p.nombre),
+        el("p", {class:"text-sm mt-1", style:"color:var(--accent)"}, p.agotado ? "Agotado" : precio(p.precio)))));
+  $("tienda").replaceChildren(
+    el("header", {class:"text-center"},
+      cfg.logo ? el("img", {src:cfg.logo, alt:"", class:"mx-auto mb-4 h-24 w-24 rounded-full object-cover", style:"border:1px solid var(--accent)", referrerpolicy:"no-referrer"}) : null,
+      el("h1", {class:"titulo text-3xl tracking-widest"}, cfg.nombre),
+      el("p", {class:"mt-2 text-sm opacity-70"}, cfg.bio),
+      el("div", {class:"mt-4 flex justify-center gap-2 flex-wrap"}, ...redes)),
+    el("nav", {class:"mt-7 flex gap-2 overflow-x-auto pb-1"}, ...(cats.length > 1 ? cats : []).map(c =>
+      el("button", {class:"chip"+(c === filtro ? " activo" : ""), onclick:() => { filtro = c; pintar(); }}, c))),
+    el("div", {class:"mt-4 grid gap-3 "+(lista ? "grid-cols-1" : "grid-cols-2")}, ...tarjetas));
+  pintarBotonBolsa();
+}
+
+function abrir(id){ $("velo").hidden = false; $(id).hidden = false; }
+function cerrar(){ $("velo").hidden = $("hoja").hidden = $("editor").hidden = true; }
+$("velo").onclick = cerrar;
+addEventListener("keydown", e => { if (e.key === "Escape") cerrar(); });
+
+function verProducto(p){
+  let talla = "";
+  const tallas = p.tallas.split(",").map(t => t.trim()).filter(Boolean);
+  const aviso = el("p", {class:"text-sm mt-2", role:"alert"});
+  const botones = tallas.map(t => el("button", {class:"chip", onclick:e => {
+    talla = t; botones.forEach(b => b.classList.remove("activo")); e.currentTarget.classList.add("activo"); aviso.textContent = "";
+  }}, t));
+  const elegir = despues => () => {
+    if (tallas.length && !talla){ aviso.textContent = "Elige una talla."; return; }
+    despues({nombre:p.nombre, precio:p.precio, talla});
+  };
+  $("hoja").replaceChildren(
+    el("button", {class:"chip mb-3", onclick:cerrar}, "✕ Cerrar"),
+    imagen(p.foto, p.nombre, "foto tarjeta"),
+    el("h2", {class:"titulo text-2xl mt-4"}, p.nombre),
+    el("p", {class:"mt-1", style:"color:var(--accent)"}, precio(p.precio)),
+    el("p", {class:"mt-2 text-sm opacity-70"}, p.desc),
+    el("div", {class:"mt-4 flex flex-wrap gap-2"}, ...botones), aviso,
+    p.agotado ? el("p", {class:"mt-4 text-center"}, "Agotado") : el("div", {class:"mt-4 grid gap-2"},
+      el("button", {class:"boton", onclick:elegir(i => pedir([i]))}, "Pedir por WhatsApp"),
+      el("button", {class:"boton2", onclick:elegir(i => { bolsa.push(i); cerrar(); pintarBotonBolsa(); })}, "Agregar a la bolsa")));
+  abrir("hoja");
+}
+
+function pedir(items){
+  if (!cfg.telefono){ alert("Esta tienda todavía no tiene número de WhatsApp. Agrégalo en el Modo Editor."); return; }
+  const lineas = items.map(i => `• ${i.nombre}${i.talla ? " (talla "+i.talla+")" : ""} - ${precio(i.precio)}`);
+  const total = items.reduce((s,i) => s + i.precio, 0);
+  const msg = [cfg.saludo, ...lineas, `Total: ${precio(total)}`].join("\n");
+  location.href = `https://wa.me/${cfg.telefono}?text=${encodeURIComponent(msg)}`;
+}
+
+function pintarBotonBolsa(){
+  $("btnBolsa").hidden = !bolsa.length;
+  $("btnBolsa").textContent = `Ver bolsa (${bolsa.length})`;
+}
+$("btnBolsa").onclick = verBolsa;
+function verBolsa(){
+  if (!bolsa.length){ cerrar(); pintarBotonBolsa(); return; }
+  $("hoja").replaceChildren(
+    el("button", {class:"chip mb-3", onclick:cerrar}, "✕ Cerrar"),
+    el("h2", {class:"titulo text-2xl mb-3"}, "Tu bolsa"),
+    ...bolsa.map((i,n) => el("div", {class:"flex justify-between items-center gap-3 py-2 text-sm"},
+      el("span", {}, `${i.nombre}${i.talla ? " · "+i.talla : ""} · ${precio(i.precio)}`),
+      el("button", {class:"chip", onclick:() => { bolsa.splice(n,1); pintarBotonBolsa(); verBolsa(); }}, "Quitar"))),
+    el("p", {class:"my-4 font-semibold"}, "Total: "+precio(bolsa.reduce((s,i) => s+i.precio, 0))),
+    el("button", {class:"boton", onclick:() => pedir(bolsa)}, "Enviar pedido por WhatsApp"));
+  abrir("hoja");
+}
+
+/* ---------- Modo Editor ---------- */
+function campo(etiqueta, obj, clave, tipo = "text", extra = {}){
+  const i = el("input", {type:tipo, class: tipo === "color" ? "h-10 w-full" : "campo", ...extra});
+  i.value = obj[clave];
+  i.oninput = () => { obj[clave] = tipo === "number" || tipo === "range" ? Number(i.value) : i.value; cambio(); };
+  return el("label", {class:"block text-xs mt-3"}, etiqueta, i);
+}
+function selector(etiqueta, clave, opciones){
+  const s = el("select", {class:"campo"}, ...opciones.map(o => el("option", {value:o}, o)));
+  s.value = cfg[clave];
+  s.onchange = () => { cfg[clave] = s.value; cambio(); };
+  return el("label", {class:"block text-xs mt-3"}, etiqueta, s);
+}
+/* La vista previa usa la versión validada; lo escrito se conserva tal cual. */
+function cambio(){
+  const borrador = cfg;
+  guardar(); cfg = limpiar(borrador); pintar(); cfg = borrador;
+}
+const seccion = (titulo, abierta, ...hijos) =>
+  el("details", {class:"mt-3 border border-neutral-800 rounded-xl p-3", open:abierta},
+    el("summary", {class:"font-semibold cursor-pointer"}, titulo), ...hijos);
+
+function editar(abiertaProductos = false){
+  const salida = el("textarea", {class:"campo mt-2", rows:3, readonly:true, hidden:true});
+  const estado = el("p", {class:"text-xs mt-2", role:"status"});
+  const generar = async () => {
+    const limpio = limpiar(cfg);
+    if (!limpio.telefono){ estado.textContent = "Primero escribe tu número de WhatsApp en «Tu tienda»."; return; }
+    const enlace = location.href.split("#")[0] + "#s=" + await codificar(limpio);
+    salida.value = enlace; salida.hidden = false;
+    let copiado = false;
+    try { await navigator.clipboard.writeText(enlace); copiado = true; } catch { salida.select(); }
+    estado.textContent = `${copiado ? "Enlace copiado" : "Copia el enlace de arriba"} (${enlace.length} caracteres). ` +
+      (enlace.length > 200 ? "Es largo: pásalo por un acortador antes de ponerlo en tu bio. " : "") +
+      (location.protocol === "file:" ? "Ojo: abriste el archivo desde tu teléfono; este enlace solo funcionará para otros cuando la página esté publicada en internet." : "");
+  };
+  const productos = cfg.productos.map((p,n) => {
+    const ago = el("input", {type:"checkbox"}); ago.checked = p.agotado;
+    ago.onchange = () => { p.agotado = ago.checked; cambio(); };
+    return el("div", {class:"mt-3 border-t border-neutral-800 pt-2"},
+      campo("Nombre", p, "nombre"), campo("Precio", p, "precio", "number", {min:0, inputmode:"decimal"}),
+      campo("Enlace de la foto (https://…)", p, "foto", "url"), campo("Descripción", p, "desc"),
+      campo("Tallas (separadas por coma)", p, "tallas"), campo("Categoría", p, "cat"),
+      el("label", {class:"flex gap-2 mt-3 text-sm"}, ago, "Agotado"),
+      el("button", {class:"boton2 mt-2 text-sm", onclick:() => {
+        if (confirm("¿Borrar este producto?")){ cfg.productos.splice(n,1); cambio(); editar(true); }
+      }}, "Borrar producto"));
+  });
+  const anterior = el("input", {class:"campo", placeholder:"Pega aquí tu enlace anterior"});
+  $("editor").replaceChildren(
+    el("div", {class:"flex justify-between items-center"},
+      el("h2", {class:"text-lg font-semibold"}, "Modo Editor"),
+      el("button", {class:"chip", onclick:cerrar}, "Ver tienda")),
+    seccion("Tu tienda", !abiertaProductos,
+      campo("Nombre", cfg, "nombre"), campo("Descripción", cfg, "bio"),
+      campo("WhatsApp con código de país (ej. 504…)", cfg, "telefono", "tel"),
+      campo("Enlace del logo (https://…)", cfg, "logo", "url"),
+      campo("Usuario de Instagram", cfg, "instagram"), campo("Usuario de TikTok", cfg, "tiktok"),
+      campo("Símbolo de moneda", cfg, "moneda"), campo("Saludo del pedido", cfg, "saludo")),
+    seccion("Colores, letras y diseño", false,
+      el("div", {class:"flex flex-wrap gap-2 mt-3"}, ...Object.entries(TEMAS).map(([n,t]) =>
+        el("button", {class:"chip", onclick:() => { Object.assign(cfg, t); cambio(); editar(); }}, n))),
+      campo("Fondo", cfg, "bg", "color"), campo("Tarjetas", cfg, "card", "color"),
+      campo("Bordes", cfg, "line", "color"), campo("Texto", cfg, "text", "color"),
+      campo("Color de acento", cfg, "accent", "color"),
+      selector("Letra de títulos", "ft", FUENTES), selector("Letra del texto", "fb", FUENTES),
+      selector("Productos en", "forma", ["rejilla","lista"]),
+      campo("Redondeo de esquinas", cfg, "radio", "range", {min:0, max:28})),
+    seccion(`Productos (${cfg.productos.length})`, abiertaProductos, ...productos,
+      el("button", {class:"boton2 mt-3", onclick:() => {
+        if (cfg.productos.length >= 60) return;
+        cfg.productos.push({nombre:"Nuevo producto",precio:0,foto:"",desc:"",tallas:"",cat:"",agotado:false});
+        cambio(); editar(true);
+      }}, "+ Agregar producto")),
+    seccion("Recuperar una tienda", false, anterior,
+      el("button", {class:"boton2 mt-2", onclick:async () => {
+        try {
+          const m = anterior.value.split("#s=")[1];
+          cfg = limpiar(await decodificar(m.trim())); cambio(); editar();
+        } catch { alert("Ese enlace no es válido."); }
+      }}, "Cargar")),
+    el("button", {class:"boton mt-4", style:"background:#fff;color:#000", onclick:generar}, "Crear mi enlace"),
+    salida, estado);
+  abrir("editor");
+}
+$("btnEditor").onclick = () => editar();
+
+async function iniciar(){
+  const m = location.hash.match(/^#s=(.+)$/);
+  if (m){
+    try { cfg = limpiar(await decodificar(m[1])); }
+    catch {
+      $("tienda").textContent = "No se pudo abrir esta tienda. Revisa que el enlace esté completo o ábrelo en Chrome o Safari.";
+      return;
+    }
+  } else {
+    esDueno = true;
+    let g = null;
+    try { g = JSON.parse(localStorage.getItem("linkTienda")); } catch {}
+    cfg = g || structuredClone(DEMO);
+    $("btnEditor").hidden = false;
+  }
+  const borrador = cfg; cfg = limpiar(borrador); pintar(); if (esDueno) cfg = borrador;
+}
+addEventListener("hashchange", () => location.reload());
+iniciar();
+</script>
+</body>
+</html>
