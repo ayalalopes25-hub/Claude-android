@@ -239,6 +239,12 @@ function selector(etiqueta, clave, opciones){
   s.onchange = () => { cfg[clave] = s.value; cambio(); };
   return el("label", {class:"block text-xs mt-3"}, etiqueta, s);
 }
+function enlaceFoto(obj, clave){
+  const i = el("input", {type:"url", class:"campo", placeholder:"https://…"});
+  i.value = obj[clave].startsWith("http") ? obj[clave] : "";
+  i.onchange = () => { obj[clave] = i.value.trim(); cambio(); redibujar(); };
+  return el("label", {class:"block text-xs mt-3"}, "…o pega el enlace de la foto (para crear tu propio link)", i);
+}
 /* La foto se reduce para que la tienda cargue rápido. */
 function subirFoto(etiqueta, obj, clave){
   const i = el("input", {type:"file", accept:"image/*", class:"campo"});
@@ -284,7 +290,7 @@ function ventana(titulo, ...hijos){
 function ventanaPerfil(){
   redibujar = ventanaPerfil;
   ventana("Editar perfil",
-    subirFoto("Logo o foto de perfil", cfg, "logo"),
+    subirFoto("Logo o foto de perfil", cfg, "logo"), enlaceFoto(cfg, "logo"),
     campo("Nombre de tu tienda", cfg, "nombre"), campo("Descripción", cfg, "bio"),
     campo("WhatsApp con código de país (ej. 504…)", cfg, "telefono", "tel"),
     campo("Usuario de Instagram", cfg, "instagram"), campo("Usuario de TikTok", cfg, "tiktok"),
@@ -303,7 +309,7 @@ function ventanaPerfil(){
 function ventanaProducto(p){
   redibujar = () => ventanaProducto(p);
   ventana("Producto",
-    subirFoto("Foto del producto", p, "foto"),
+    subirFoto("Foto del producto", p, "foto"), enlaceFoto(p, "foto"),
     p.foto ? el("img", {src:urlSegura(p.foto), alt:"", class:"mt-2 rounded-xl", style:"max-height:9rem", referrerpolicy:"no-referrer"}) : null,
     campo("Nombre", p, "nombre"), campo("Precio", p, "precio", "number", {min:0, inputmode:"decimal"}),
     campo("Descripción", p, "desc"), campo("Categoría", p, "cat"),
@@ -337,7 +343,7 @@ function ventanaPublicar(){
     const limpio = limpiar(cfg);
     if (!limpio.telefono){ estado.textContent = "Primero escribe tu número de WhatsApp en «Tu tienda»."; return; }
     if ([limpio.logo, ...limpio.productos.map(p => p.foto)].some(f => f.startsWith("data:"))){
-      estado.textContent = "Tu tienda tiene fotos de la galería: usa «Descargar mi tienda» para publicarla con link corto."; return;
+      estado.textContent = "Tu tienda tiene fotos de la galería: para crear tu propio link, cambia esas fotos (y el logo) por enlaces de imagen."; return;
     }
     const enlace = location.href.split("#")[0] + "#s=" + await codificar(limpio);
     salida.value = enlace; salida.hidden = false;
@@ -354,7 +360,7 @@ function ventanaPublicar(){
       document.body.append(a); a.click(); a.remove();
       estado.textContent = "Sube tienda.json a la carpeta link-tienda del repo y tu link corto mostrará esta tienda.";
     }}, "Descargar mi tienda"),
-    el("button", {class:"boton2 mt-2", onclick:generar}, "Crear enlace sin subir archivo"),
+    el("button", {class:"boton2 mt-2", onclick:generar}, "Crear mi link"),
     salida, estado,
     seccion("Recuperar una tienda", false, anterior,
       el("button", {class:"boton2 mt-2", onclick:async () => {
@@ -382,12 +388,12 @@ async function iniciar(){
     let publicada = null;
     try { const r = await fetch(pedida, {cache:"no-cache"}); if (r.ok) publicada = limpiar(await r.json()); } catch {}
     if (t && !publicada){ $("tienda").textContent = "No se encontró esta tienda."; return; }
-    if (publicada && !q.has("editar")) cfg = publicada;
+    if (publicada && !q.has("editar") && !q.has("crear")) cfg = publicada;
     else {
       esDueno = true;
       let g = null;
       try { g = JSON.parse(localStorage.getItem("linkTienda")); } catch {}
-      cfg = g || publicada || structuredClone(DEMO);
+      cfg = g || (q.has("crear") ? null : publicada) || structuredClone(DEMO);
       $("barra").hidden = false; $("tienda").style.paddingTop = "4rem";
     }
   }
