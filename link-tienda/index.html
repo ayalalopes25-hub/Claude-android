@@ -290,6 +290,17 @@ function ventana(titulo, ...hijos){
 function ventanaPerfil(){
   redibujar = ventanaPerfil;
   ventana("Editar perfil",
+    seccion("📖 Instrucciones: cómo usarlo", false,
+      el("ol", {class:"mt-3 text-sm", style:"list-style:decimal;padding-left:1.2rem;line-height:1.7"}, ...[
+        "Aquí en «Editar perfil» pon el nombre de tu tienda y tu WhatsApp con código de país (504…).",
+        "Toca «＋ Producto» y pon foto, nombre, precio y categoría.",
+        "Para las fotos y el logo: súbelas a imgbb.com y pega el enlace directo (termina en .jpg o .png).",
+        "Toca «🔗 Publicar» y luego «Crear mi link».",
+        "Acorta el link y pégalo en tu TikTok."
+      ].map(t => el("li", {}, t))),
+      el("p", {class:"mt-3 text-sm font-semibold", style:"color:#f2cf63"},
+        "⚠️ Cada vez que agregues, cambies o borres algo: crea el link otra vez y cámbialo en tu TikTok. El link viejo sigue mostrando lo de antes."),
+      el("p", {class:"mt-2 text-sm"}, "Edita siempre desde el mismo teléfono y navegador, y no borres los datos del navegador.")),
     subirFoto("Logo o foto de perfil", cfg, "logo"), enlaceFoto(cfg, "logo"),
     campo("Nombre de tu tienda", cfg, "nombre"), campo("Descripción", cfg, "bio"),
     campo("WhatsApp con código de país (ej. 504…)", cfg, "telefono", "tel"),
@@ -355,6 +366,7 @@ function ventanaPublicar(){
   };
   const anterior = el("input", {class:"campo", placeholder:"Pega aquí tu enlace anterior"});
   ventana("Publicar",
+    el("p", {class:"mt-3 text-sm", style:"color:#f2cf63"}, "⚠️ Si cambiaste algo, crea el link otra vez y actualízalo en tu TikTok."),
     el("button", {class:"boton mt-4", style:"background:#fff;color:#000", onclick:() => {
       const a = el("a", {href:URL.createObjectURL(new Blob([JSON.stringify(limpiar(cfg))], {type:"application/json"})), download:"tienda.json"});
       document.body.append(a); a.click(); a.remove();
